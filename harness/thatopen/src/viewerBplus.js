@@ -498,12 +498,8 @@ async function main(){
   sizeLen = box.getSize(new THREE.Vector3()).length() || 100;
   fitAll();
 
-  // 객체 수
+  // 외곽선: 모델과 "동시에" 표시(지연 안 함) — first-paint 전에 처리해 팝인 없음
   let tm2=performance.now();
-  try{ const ids = await model.getLocalIds(); setTxt("nobj", (ids?.length||0).toLocaleString()); }catch{}
-  buildTree();
-  T.tree = performance.now()-tm2;              // 객체수 조회 + 트리 구성
-  tm2=performance.now();
   if(window.__pendingEdges){
     const pe = window.__pendingEdges; modelOrigin = pe.origin; modelOriginMap.set(model, pe.origin);
     loadEdges(pe.edgeF32, pe.origin, pe.edgeCol, pe.edgeRanges);
@@ -511,6 +507,7 @@ async function main(){
     if(edgeQuant && (pe.edgeF32 instanceof Uint16Array)) await verifyEdgeShader(pe);
   }
   T.edges = performance.now()-tm2;             // 외곽선 GPU 업로드(엣지 정점 수만큼)
+  T.tree = 0;                                   // 객체수·트리는 화면 표시 후 백그라운드(deferPostLoad) → first-paint 앞당김
   T.total = performance.now()-t0;
   // ── 단계별 타이밍 콘솔 출력(F12) + window.__bplus.timings ──
   window.__loadTimings = T;
@@ -525,9 +522,17 @@ async function main(){
     "⑤ 트리구성":       {ms:fm(T.tree),     비중:pct(T.tree)},
     "⑥ 외곽선(edges)":  {ms:fm(T.edges),    비중:pct(T.edges)},
   });
-  if(EXTRA_MODELS.length){ await loadExtraModels(EXTRA_MODELS, T); }   // 멀티로드: 추가 모델 함께 표시
-  setLoading("완료", null, 100); hideLoading();
+  if(EXTRA_MODELS.length){ await loadExtraModels(EXTRA_MODELS, T); }   // 멀티로드: 추가 모델 함께 표시(지오메트리+외곽선)
+  setLoading("완료", null, 100); hideLoading();   // ← 첫 화면: 모델+외곽선 (트리 없이 먼저 표시)
   if(!EXTRA_MODELS.length) setTxt("status","READY — 클릭 선택 · Shift+클릭/드래그 다중 선택");
+  setTimeout(deferPostLoad, 0);   // 표시 후 다음 틱에 트리·객체수·검색인덱스 구성(백그라운드)
+}
+// 화면 표시 후 백그라운드: 트리 구성 + 객체수(전 모델 합산) + 검색인덱스(buildTree 내부에서 배치)
+async function deferPostLoad(){
+  const tm=performance.now();
+  await buildTree();
+  try{ let n=0; for(const md of allModels()){ const ids=await md.getLocalIds(); n+=(ids?.length||0); } setTxt("nobj", n.toLocaleString()); }catch{}
+  if(window.__loadTimings){ window.__loadTimings.treeDeferred = Math.round(performance.now()-tm); }
 }
 // ── 멀티로드: 추가 모델을 같은 FragmentsModels에 로드 ─────────────────────────
 //  autoCoordinate=true(기본)라 첫(기준) 모델의 좌표를 기준으로 나머지가 상대 배치됨
@@ -616,8 +621,7 @@ async function loadExtraModels(names, T){
   const comb = box ? box.clone() : new THREE.Box3();
   for(const em of extraModels){ if(em.box) comb.union(em.box); }
   if(!comb.isEmpty()){ box=comb; center=comb.getCenter(new THREE.Vector3()); sizeLen=comb.getSize(new THREE.Vector3()).length()||sizeLen; fitAll(); }
-  await buildTree();   // 추가 모델 포함해 트리 재구성(프로젝트 N개 표시)
-  try{ let n=0; for(const md of allModels()){ const ids=await md.getLocalIds(); n+=(ids?.length||0); } setTxt("nobj", n.toLocaleString()); }catch{}   // 객체수 전 모델 합산
+  // 트리·객체수는 화면 표시 후 deferPostLoad에서 전 모델 합산(첫 화면 앞당김)
   // 타이밍 리포트
   const rows={}; rows[modelName+" (기준)"]={ms:Math.round(T.total)+"ms"};
   for(const em of extraModels) rows[em.name]={ms:Math.round(em.ms)+"ms"};

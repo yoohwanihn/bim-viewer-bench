@@ -140623,14 +140623,6 @@ async function main() {
   sizeLen = box.getSize(new Vector3()).length() || 100;
   fitAll();
   let tm2 = performance.now();
-  try {
-    const ids = await model.getLocalIds();
-    setTxt("nobj", (ids?.length || 0).toLocaleString());
-  } catch {
-  }
-  buildTree2();
-  T.tree = performance.now() - tm2;
-  tm2 = performance.now();
   if (window.__pendingEdges) {
     const pe = window.__pendingEdges;
     modelOrigin = pe.origin;
@@ -140639,6 +140631,7 @@ async function main() {
     if (edgeQuant && pe.edgeF32 instanceof Uint16Array) await verifyEdgeShader(pe);
   }
   T.edges = performance.now() - tm2;
+  T.tree = 0;
   T.total = performance.now() - t0;
   window.__loadTimings = T;
   const fm = (v) => Math.round(v) + "ms";
@@ -140658,6 +140651,23 @@ async function main() {
   setLoading("\uC644\uB8CC", null, 100);
   hideLoading();
   if (!EXTRA_MODELS.length) setTxt("status", "READY \u2014 \uD074\uB9AD \uC120\uD0DD \xB7 Shift+\uD074\uB9AD/\uB4DC\uB798\uADF8 \uB2E4\uC911 \uC120\uD0DD");
+  setTimeout(deferPostLoad, 0);
+}
+async function deferPostLoad() {
+  const tm = performance.now();
+  await buildTree2();
+  try {
+    let n = 0;
+    for (const md of allModels()) {
+      const ids = await md.getLocalIds();
+      n += ids?.length || 0;
+    }
+    setTxt("nobj", n.toLocaleString());
+  } catch {
+  }
+  if (window.__loadTimings) {
+    window.__loadTimings.treeDeferred = Math.round(performance.now() - tm);
+  }
 }
 var extraModels = [];
 function makeEdgeMaterialFor(qmin, qscale) {
@@ -140777,16 +140787,6 @@ async function loadExtraModels(names, T) {
     center = comb.getCenter(new Vector3());
     sizeLen = comb.getSize(new Vector3()).length() || sizeLen;
     fitAll();
-  }
-  await buildTree2();
-  try {
-    let n = 0;
-    for (const md of allModels()) {
-      const ids = await md.getLocalIds();
-      n += ids?.length || 0;
-    }
-    setTxt("nobj", n.toLocaleString());
-  } catch {
   }
   const rows = {};
   rows[modelName + " (\uAE30\uC900)"] = { ms: Math.round(T.total) + "ms" };
