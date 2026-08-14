@@ -139872,6 +139872,11 @@ d1.position.set(1, 2, 1);
 scene.add(d1);
 var controls = new OrbitControls(camera, renderer.domElement);
 var dirty = true;
+var updateBurstUntil = 0;
+function nudge(ms) {
+  updateBurstUntil = Math.max(updateBurstUntil, performance.now() + (ms || 2200));
+  dirty = true;
+}
 controls.addEventListener("change", () => dirty = true);
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
@@ -140253,6 +140258,29 @@ function loadEdges(edgeData, origin, edgeCol, edgeRanges) {
       }
       const props = Math.round(performance.now() - t);
       return { ray, reset, color, upd: upd2, props, id };
+    },
+    boxProfile: async (x0, y0, x1, y1) => {
+      const rect = dom.getBoundingClientRect();
+      const tl = new Vector2(Math.min(x0, x1) - rect.left, Math.min(y0, y1) - rect.top);
+      const br = new Vector2(Math.max(x0, x1) - rect.left, Math.max(y0, y1) - rect.top);
+      let t = performance.now();
+      let ids = [];
+      try {
+        const res = await model.rectangleRaycast({ camera, dom, topLeft: tl, bottomRight: br, fullyIncluded: false });
+        ids = res && res.localIds || [];
+      } catch {
+      }
+      const rayMs = Math.round(performance.now() - t);
+      t = performance.now();
+      try {
+        await model.setColor(ids, SEL);
+      } catch {
+      }
+      const colMs = Math.round(performance.now() - t);
+      t = performance.now();
+      await fragments.update();
+      const updMs = Math.round(performance.now() - t);
+      return { count: ids.length, rayMs, colMs, updMs };
     },
     setSection: (style) => {
       if (style === false || style === null) return deactivateSection();
@@ -140946,28 +140974,28 @@ function refreshActions() {
 var selGen = 0;
 async function applySelectionMap(map, pModel, primary, propsId = null) {
   const gen = ++selGen;
-  for (const [md, ids] of selById) {
-    await colorChunked(md, ids, null, null);
-  }
-  if (gen !== selGen) return;
+  const prev = selById;
   selById = map;
   selModel = pModel || model;
   flatSel();
   primaryId = primary != null ? primary : selectedIds.length ? selectedIds[selectedIds.length - 1] : null;
+  if (typeof refreshTreeSel === "function") refreshTreeSel();
+  if (!selectedIds.length) {
+    $("sidebar").style.display = "none";
+  } else if (propsId != null) {
+    showSingleProps(propsId, pModel);
+  } else {
+    showMultiProps();
+  }
+  for (const [md, ids] of prev) {
+    await colorChunked(md, ids, null, null);
+    if (gen !== selGen) return;
+  }
   for (const [md, ids] of selById) {
     await colorChunked(md, ids, SEL, gen);
     if (gen !== selGen) return;
   }
-  await fragments.update(true);
-  dirty = true;
-  if (gen !== selGen) return;
-  if (typeof refreshTreeSel === "function") refreshTreeSel();
-  if (!selectedIds.length) {
-    $("sidebar").style.display = "none";
-    return;
-  }
-  if (propsId != null) await showSingleProps(propsId, pModel);
-  else await showMultiProps();
+  nudge();
 }
 async function applySelection(ids, primary, propsId = null) {
   const md = activeModel || model;
@@ -140992,8 +141020,7 @@ async function clearSel() {
     selectedIds = [];
     primaryId = null;
     selPointMap.clear();
-    await fragments.update(true);
-    dirty = true;
+    nudge();
     if (typeof refreshTreeSel === "function") refreshTreeSel();
   }
   $("sidebar").style.display = "none";
@@ -142170,8 +142197,7 @@ $("btnTreeCollapse").onclick = () => {
   [...$("tree").querySelectorAll(".ttog")].filter((t) => t.textContent === "\u25BE").reverse().forEach((t) => t.click());
 };
 async function upd() {
-  await fragments.update(true);
-  dirty = true;
+  nudge();
 }
 function toggleFullscreen() {
   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
@@ -143144,11 +143170,7 @@ async function setCulling(off) {
   }
   $("btnCull").classList.toggle("on", off);
   $("btnCull").setAttribute("data-tip", off ? "\uCEEC\uB9C1 \uAEBC\uC9D0 \u2014 \uBAA8\uB4E0 \uC9C0\uC624\uBA54\uD2B8\uB9AC \uD45C\uC2DC \uC911(\uD074\uB9AD\uC2DC \uCF1C\uAE30)" : "\uCEEC\uB9C1 On/Off (\uB044\uBA74 \uBAA8\uB4E0 \uC9C0\uC624\uBA54\uD2B8\uB9AC \uD45C\uC2DC \u2014 \uC131\uB2A5 \uBE44\uAD50\uC6A9)");
-  try {
-    await fragments.update(true);
-  } catch {
-  }
-  dirty = true;
+  nudge();
   setTxt("status", off ? "\uCEEC\uB9C1 OFF \u2014 \uC804\uCCB4 \uC9C0\uC624\uBA54\uD2B8\uB9AC \uB80C\uB354" : "\uCEEC\uB9C1 ON \u2014 \uAE30\uBCF8(frustum+LOD)");
 }
 $("btnCull").onclick = () => setCulling(!cullOff);
@@ -143645,9 +143667,9 @@ function animate() {
   updateCamTween(now);
   updateZoom(now);
   const tweening = camTween !== null;
-  if (!tweening && dirty && now - lastFragUpd > 90) {
+  if (!tweening && (dirty || now < updateBurstUntil) && now - lastFragUpd > 90) {
     fragments.update();
-    dirty = false;
+    if (now >= updateBurstUntil) dirty = false;
     lastFragUpd = now;
     whitenUntil = now + 800;
     if (xrayOn) applySurfaceOpacity();

@@ -17,6 +17,8 @@ async function newPage(model){
   return p;
 }
 const tri=(p)=>p.evaluate(()=>{ const t=document.getElementById("tris2")?.textContent||"0"; return +t.replace(/[^0-9]/g,""); });
+// 렌더 삼각형수가 안정될 때까지 폴링(비블로킹 burst가 ~2.2s에 걸쳐 반영되므로) — 최댓값 수렴 반환
+const settle=async(p)=>{ let mx=0,same=0; for(let i=0;i<15;i++){ await new Promise(r=>setTimeout(r,350)); const t=await tri(p); if(t>=mx){ if(t<=mx*1.005){ if(++same>=2) return t; } else same=0; mx=Math.max(mx,t); } } return mx; };
 const st=(p)=>p.evaluate(()=>({f:window.__bplus.filterDbg(), sel:window.__bplus.getSel().length, ms:window.__bplus.modelStates(), hbm:window.__bplus.hiddenByModel()}));
 const clickRoot=(p,kw)=>p.evaluate(async(kw)=>{ const rows=[...document.querySelectorAll("#tree .trow")]; const t=rows.find(r=>(r.querySelector(".tlabel")?.textContent||"").indexOf(kw)>=0); if(!t)return false; t.click(); await new Promise(r=>setTimeout(r,2600)); return true; },kw);
 const treeAction=(p,kw,title)=>p.evaluate(async(kw,title)=>{ const rows=[...document.querySelectorAll("#tree .trow")]; const t=rows.find(r=>(r.querySelector(".tlabel")?.textContent||"").indexOf(kw)>=0); if(!t)return false; const a=t.querySelector(`.tact[title='${title}']`); if(!a)return false; a.click(); await new Promise(r=>setTimeout(r,1500)); return true; },kw,title);
@@ -28,11 +30,13 @@ const sec=(p,style)=>p.evaluate(async(style)=>{ document.getElementById("btnSect
 const M="충주본댐,충주댐-제1발전소";
 let p=await newPage(M);
 // 컬링 OFF → 렌더 삼각형수 결정론적(프러스텀 무관 전체 지오메트리) → 가시성 검증 안정화
-await btn(p,"btnCull",1800);
+await p.evaluate(()=>document.getElementById("btnCull")?.click());
+// 컬링 OFF 완료(status 반영)까지 대기 — 대형 멀티는 update(true)가 수 초 걸림
+try{ await p.waitForFunction(()=>/컬링 OFF/.test(document.getElementById("status")?.textContent||""),{timeout:15000}); }catch{}
 const cullStatus0=await p.evaluate(()=>document.getElementById("status")?.textContent);
 rec("멀티: 컬링 OFF 적용", /컬링 OFF/.test(cullStatus0), cullStatus0);
-await new Promise(r=>setTimeout(r,1200));
-const base=await tri(p);
+await new Promise(r=>setTimeout(r,1500));   // 전체 지오메트리 렌더 정착
+const base=await settle(p);
 
 // T1 트리 교차선택 없음
 await clickRoot(p,"제1발전소");
@@ -49,7 +53,7 @@ await clickRoot(p,"충주본댐"); await treeAction(p,"충주본댐","숨기기"
 await clickRoot(p,"제1발전소"); await treeAction(p,"제1발전소","숨기기");
 let sh=await st(p); const triHidden=await tri(p);
 await btn(p,"btnFilterReset",1800);
-let sr=await st(p); const triReset=await tri(p);
+let sr=await st(p); const triReset=await settle(p);
 const restored = sr.f.hidden===0 && sr.ms.every(m=>m.objVisible) && Math.abs(triReset-base) < base*0.15;
 rec("멀티: 두 모델 숨김→필터초기화 완전복원(외곽선만 아님)", restored, `hidden=${sr.f.hidden} base=${base} reset=${triReset}`);
 
@@ -65,7 +69,7 @@ rec("멀티: 격리 하나만(다른모델 숨김)", onlyB, JSON.stringify(si.ms
 
 // T5 전체초기화
 await btn(p,"btnReset",1800);
-let sf=await st(p); const triFull=await tri(p);
+let sf=await st(p); const triFull=await settle(p);
 rec("멀티: 전체초기화 후 전 모델 복원", sf.f.hidden===0 && !sf.f.iso && sf.ms.every(m=>m.objVisible) && Math.abs(triFull-base)<base*0.15, `hidden=${sf.f.hidden} iso=${sf.f.iso} tri=${triFull}/${base}`);
 
 // T6 뷰모드 wire → normal
@@ -109,7 +113,7 @@ await p.close();
 // ══════════════════ 단일 회귀 ══════════════════
 {
 let p=await newPage("용담본댐");
-const base=await tri(p);
+const base=await settle(p);
 // 숨김→필터초기화
 const tog=await p.evaluate(()=>{ const t=document.querySelector("#tree .ttog"); if(t&&t.textContent==="▸"){t.click(); return true;} return false;}); await new Promise(r=>setTimeout(r,500));
 await p.evaluate(async ()=>{ const rows=[...document.querySelectorAll("#tree .trow")]; const eye=rows[1]?.querySelector(".tact[title='숨기기']"); if(eye){eye.click(); await new Promise(r=>setTimeout(r,700));} });

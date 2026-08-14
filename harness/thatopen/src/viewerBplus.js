@@ -40,6 +40,10 @@ scene.add(new THREE.AmbientLight(0xffffff, 1.2));
 const d1 = new THREE.DirectionalLight(0xffffff, 2.0); d1.position.set(1, 2, 1); scene.add(d1);
 const controls = new OrbitControls(camera, renderer.domElement);
 let dirty = true;
+// 상호작용(선택/숨김/격리/복원/컬링) 후 update(true) 블로킹(대형=수초) 대신, 렌더 루프가 이 시각까지
+// 비블로킹 update()를 반복해 변경을 정착시킨다. 메인스레드/카메라는 안 얼고 변경은 ~2s 내 완전 반영.
+let updateBurstUntil = 0;
+function nudge(ms){ updateBurstUntil = Math.max(updateBurstUntil, performance.now() + (ms||2200)); dirty = true; }
 controls.addEventListener("change", ()=> dirty=true);
 
 addEventListener("resize", ()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); dirty=true; });
@@ -296,6 +300,16 @@ function loadEdges(edgeData, origin, edgeCol, edgeRanges){
       t=performance.now(); await fragments.update(true); const upd=Math.round(performance.now()-t);
       t=performance.now(); try{ await fetchRows(id); }catch{} const props=Math.round(performance.now()-t);
       return {ray, reset, color, upd, props, id};
+    },
+    boxProfile: async(x0,y0,x1,y1)=>{   // 박스선택 경로 분해(ms)
+      const rect=dom.getBoundingClientRect();
+      const tl=new THREE.Vector2(Math.min(x0,x1)-rect.left, Math.min(y0,y1)-rect.top);
+      const br=new THREE.Vector2(Math.max(x0,x1)-rect.left, Math.max(y0,y1)-rect.top);
+      let t=performance.now(); let ids=[]; try{ const res=await model.rectangleRaycast({camera,dom,topLeft:tl,bottomRight:br,fullyIncluded:false}); ids=(res&&res.localIds)||[]; }catch{}
+      const rayMs=Math.round(performance.now()-t);
+      t=performance.now(); try{ await model.setColor(ids, SEL); }catch{} const colMs=Math.round(performance.now()-t);
+      t=performance.now(); await fragments.update(); const updMs=Math.round(performance.now()-t);
+      return {count:ids.length, rayMs, colMs, updMs};
     },
     setSection: (style)=>{ if(style===false||style===null) return deactivateSection(); openSecPanel(); return activateSection(style===true?"plane":style); },
     secStyle: ()=>secStyle,
@@ -752,17 +766,18 @@ let selGen = 0;
 // 모델별 선택 적용 (map: model→localId[]). 박스선택 등 멀티모델 선택의 핵심 경로.
 async function applySelectionMap(map, pModel, primary, propsId=null){
   const gen = ++selGen;
-  for(const [md, ids] of selById){ await colorChunked(md, ids, null, null); }   // 이전 선택 모델별 완전 해제
-  if(gen!==selGen) return;
+  const prev = selById;
+  // ① 상태·트리·속성 "즉시" 반영 — 느린 3D 색상(대형모델 setColor 수초) 앞에 둬서 체감 반응성 확보
   selById = map; selModel = pModel || model; flatSel();
   primaryId = (primary!=null) ? primary : (selectedIds.length ? selectedIds[selectedIds.length-1] : null);
+  if(typeof refreshTreeSel==="function") refreshTreeSel();          // 트리 하이라이트 즉시
+  if(!selectedIds.length){ $("sidebar").style.display="none"; }
+  else if(propsId!=null){ showSingleProps(propsId, pModel); }        // 속성 패널 즉시(내부 async는 백그라운드)
+  else { showMultiProps(); }
+  // ② 3D 색상: 이전 해제 → 새 색 (비블로킹, 렌더 루프 burst가 반영). 새 선택 시작되면 gen으로 중단.
+  for(const [md, ids] of prev){ await colorChunked(md, ids, null, null); if(gen!==selGen) return; }
   for(const [md, ids] of selById){ await colorChunked(md, ids, SEL, gen); if(gen!==selGen) return; }
-  await fragments.update(true); dirty=true;
-  if(gen!==selGen) return;
-  if(typeof refreshTreeSel==="function") refreshTreeSel();
-  if(!selectedIds.length){ $("sidebar").style.display="none"; return; }
-  if(propsId!=null) await showSingleProps(propsId, pModel);
-  else await showMultiProps();
+  nudge();
 }
 // 단일 모델 선택(트리·3D클릭) — activeModel 기준으로 map 구성
 async function applySelection(ids, primary, propsId=null){
@@ -781,7 +796,7 @@ async function clearSel(){
   ++selGen;                                                   // 진행 중인 선택 요청 무효화
   if(selById.size){
     for(const [md, ids] of selById){ await colorChunked(md, ids.slice(), null, null); }   // 모델별 청크 해제
-    selById=new Map(); selectedIds=[]; primaryId=null; selPointMap.clear(); await fragments.update(true); dirty=true;
+    selById=new Map(); selectedIds=[]; primaryId=null; selPointMap.clear(); nudge();
     if(typeof refreshTreeSel==="function") refreshTreeSel();
   }
   $("sidebar").style.display="none"; syncPropSearchVisible();
@@ -1420,7 +1435,7 @@ $("btnTreeExpand").onclick=()=>{ let guard=0; const step=()=>{ if(guard++>40) re
 $("btnTreeCollapse").onclick=()=>{ [...$("tree").querySelectorAll(".ttog")].filter(t=>t.textContent==="▾").reverse().forEach(t=>t.click()); };
 
 // ── 툴바 ──
-async function upd(){ await fragments.update(true); dirty=true; }
+async function upd(){ nudge(); }   // 숨김·격리·복원·단면: 비블로킹(렌더 루프 burst가 정착, 대형 블록 해소)
 // 전체보기: 브라우저 전체화면(F11) 토글 — 리사이즈 핸들러가 캔버스를 자동 정렬
 function toggleFullscreen(){
   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
@@ -1990,8 +2005,7 @@ async function setCulling(off){
   for(const md of allModels()){ try{ md.setLodMode(mode); }catch(e){ console.warn("setLodMode 실패", e); } }   // 멀티: 전 모델
   $("btnCull").classList.toggle("on", off);
   $("btnCull").setAttribute("data-tip", off ? "컬링 꺼짐 — 모든 지오메트리 표시 중(클릭시 켜기)" : "컬링 On/Off (끄면 모든 지오메트리 표시 — 성능 비교용)");
-  try{ await fragments.update(true); }catch{}
-  dirty = true;
+  nudge();   // 컬링 LOD 변경: 비블로킹 burst 반영
   setTxt("status", off ? "컬링 OFF — 전체 지오메트리 렌더" : "컬링 ON — 기본(frustum+LOD)");
 }
 $("btnCull").onclick = ()=> setCulling(!cullOff);
@@ -2288,7 +2302,7 @@ function animate(){
   // 렌더는 매 프레임이라 카메라는 부드럽고, 지오메트리 LOD만 최대 90ms 지연.
   // 시점 트윈(ViewCube) 중에는 무거운 LOD/화이트닝을 미뤄 프레임을 확보 → 회전이 부드럽게 보임
   const tweening = camTween!==null;
-  if(!tweening && dirty && now - lastFragUpd > 90){ fragments.update(); dirty=false; lastFragUpd = now; whitenUntil = now+800;
+  if(!tweening && (dirty || now < updateBurstUntil) && now - lastFragUpd > 90){ fragments.update(); if(now>=updateBurstUntil) dirty=false; lastFragUpd = now; whitenUntil = now+800;
     if(xrayOn) applySurfaceOpacity();   // LOD 재질 교체 후에도 투시 유지(60메시 traverse — 가벼움)
   }
   if(secStyle) applySecClip(true);   // LOD로 늘어나는 재질까지 매 프레임 클리핑 보장(count 변화 시에만 recompile)
