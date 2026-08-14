@@ -519,13 +519,15 @@ async function main(){
   // .fragx 파싱: [FRGX][ver][origin f64×3][fragLen][edgeLen][frag][edge f32]
   const dv = new DataView(raw);
   const magic = String.fromCharCode(dv.getUint8(0),dv.getUint8(1),dv.getUint8(2),dv.getUint8(3));
-  let buf, edgeF32=null, edgeCol=null, edgeRanges=null, origin=[0,0,0];
+  let buf, edgeF32=null, edgeCol=null, edgeRanges=null, origin=[0,0,0], fragIsRaw=false;   // ver5=frag를 raw로 저장(워커 pako.inflate 제거)
   if(magic==="FRGX"){
     const ver=dv.getUint32(4,true);
     const ox=dv.getFloat64(8,true), oy=dv.getFloat64(16,true), oz=dv.getFloat64(24,true);
     origin=[ox,oy,oz];
     if(ver>=3){
       // ver3+: Uint16 양자화 엣지 + qmin/qscale (헤더 64B). ver4는 뒤에 요소별 범위 테이블 추가.
+      // ver5: frag를 압축해제(raw)로 저장 → 로드 시 raw:true로 워커의 pako.inflate 생략.
+      fragIsRaw = (ver>=5);
       const fragLen=dv.getUint32(32,true), vertN=dv.getUint32(36,true);
       const qmnx=dv.getFloat32(40,true), qmny=dv.getFloat32(44,true), qmnz=dv.getFloat32(48,true);
       const qsx=dv.getFloat32(52,true), qsy=dv.getFloat32(56,true), qsz=dv.getFloat32(60,true);
@@ -554,7 +556,7 @@ async function main(){
   T.parse = performance.now()-t0-T.download;   // .fragx 헤더 파싱 + 엣지/색 배열 분리(slice)
   setLoading("장면 구성 중…", null, 72);
   let tm=performance.now();
-  model = await fragments.load(buf, { modelId: modelName });
+  model = await fragments.load(buf, { modelId: modelName, raw: fragIsRaw });   // ver5=raw(pako.inflate 생략)
   T.fragLoad = performance.now()-tm;           // fragments.load(지오메트리 디코드/장면 구성)
   window.__pendingEdges = edgeF32 ? {edgeF32, edgeCol, edgeRanges, origin} : null;
   model.useCamera(camera);
@@ -629,11 +631,12 @@ function makeEdgeMaterialFor(qmin, qscale){
 function parseFragxRaw(raw){
   const dv=new DataView(raw);
   const magic=String.fromCharCode(dv.getUint8(0),dv.getUint8(1),dv.getUint8(2),dv.getUint8(3));
-  let buf, edgeData=null, edgeCol=null, edgeRanges=null, origin=[0,0,0], qmin=null, qscale=null;
+  let buf, edgeData=null, edgeCol=null, edgeRanges=null, origin=[0,0,0], qmin=null, qscale=null, fragIsRaw=false;
   if(magic==="FRGX"){
     const ver=dv.getUint32(4,true);
     origin=[dv.getFloat64(8,true),dv.getFloat64(16,true),dv.getFloat64(24,true)];
     if(ver>=3){
+      fragIsRaw = (ver>=5);   // ver5=frag raw
       const fragLen=dv.getUint32(32,true), vertN=dv.getUint32(36,true);
       qmin=[dv.getFloat32(40,true),dv.getFloat32(44,true),dv.getFloat32(48,true)];
       qscale=[dv.getFloat32(52,true),dv.getFloat32(56,true),dv.getFloat32(60,true)];
@@ -650,7 +653,7 @@ function parseFragxRaw(raw){
       if(ver>=2){ const colLen=edgeLen/4; edgeCol=new Uint8Array(raw.slice(base+fragLen+edgeLen,base+fragLen+edgeLen+colLen)); }
     }
   } else buf=raw;
-  return {buf, edgeData, edgeCol, edgeRanges, origin, qmin, qscale};
+  return {buf, edgeData, edgeCol, edgeRanges, origin, qmin, qscale, fragIsRaw};
 }
 async function loadExtraModels(names, T){
   for(const name of names){
@@ -661,7 +664,7 @@ async function loadExtraModels(names, T){
       if(!res.ok){ console.warn(`[멀티로드] 실패(${name}): HTTP ${res.status}`); continue; }
       const raw=await res.arrayBuffer();
       const p=parseFragxRaw(raw);
-      const m=await fragments.load(p.buf, { modelId:name });
+      const m=await fragments.load(p.buf, { modelId:name, raw:p.fragIsRaw });
       modelOriginMap.set(m, p.origin);
       m.useCamera(camera); scene.add(m.object);
       await fragments.update(true);

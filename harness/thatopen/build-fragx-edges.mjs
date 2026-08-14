@@ -7,6 +7,7 @@ import WebIFC from "web-ifc";
 import * as THREE from "three";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 
 const IFC   = process.argv[2];
 const FRAG  = process.argv[3];
@@ -137,8 +138,11 @@ let qmnx=1e30,qmny=1e30,qmnz=1e30,qmxx=-1e30,qmxy=-1e30,qmxz=-1e30;
 if(vertN===0){ qmnx=qmny=qmnz=0; qmxx=qmxy=qmxz=1; }
 const qsx=(qmxx-qmnx)/65535||1, qsy=(qmxy-qmny)/65535||1, qsz=(qmxz-qmnz)/65535||1;
 
-const frag=readWholeFile(FRAG);
-const header=Buffer.alloc(64); header.write("FRGX",0,"ascii"); header.writeUInt32LE(4,4);
+// ver5: frag를 raw(압축해제)로 저장 → 로드 시 fragments.load({raw:true})로 워커 pako.inflate 생략.
+//   (전송압축은 서버 brotli가 담당하며, raw를 직접 brotli하면 이미-deflate된 것보다 압축률↑ → 전송량도 감소)
+let frag=readWholeFile(FRAG);
+try{ if(frag.length>=2 && frag[0]===0x78) frag=zlib.inflateSync(frag); }catch{}   // zlib(0x78) 헤더면 인플레이트, 이미 raw면 그대로
+const header=Buffer.alloc(64); header.write("FRGX",0,"ascii"); header.writeUInt32LE(5,4);
 header.writeDoubleLE(ox,8);header.writeDoubleLE(oy,16);header.writeDoubleLE(oz,24);
 header.writeUInt32LE(frag.length,32);header.writeUInt32LE(vertN,36);
 header.writeFloatLE(qmnx,40);header.writeFloatLE(qmny,44);header.writeFloatLE(qmnz,48);

@@ -3,6 +3,7 @@
 import WebIFC from "web-ifc";
 import * as THREE from "three";
 import fs from "fs";
+import zlib from "zlib";
 const name = process.argv[2] || "용담본댐";
 const SMOOTH = parseFloat(process.argv[3] || "30");   // 법선/면 각도 허용(°): 이보다 크게 벌어지면 hard edge
 const THIN = parseFloat(process.argv[5] || "0.9");    // 두 축이 이보다 작은 얇은 봉/파이프는 엣지 생략(xeokit식 깔끔)
@@ -151,10 +152,11 @@ const ecol=Uint8Array.from(colArr);   // 엣지 정점별 색
 const rng=Uint32Array.from(ranges);   // 요소별 엣지 범위 [expressID,start,count,...]
 const rangeCount = ranges.length/3;
 
-const frag = fs.readFileSync(fragPath);
+let frag = fs.readFileSync(fragPath);
+try{ if(frag.length>=2 && frag[0]===0x78) frag=zlib.inflateSync(frag); }catch{}   // ver5: frag raw 저장(로드 시 raw:true → 워커 pako.inflate 생략)
 // 헤더(64B): magic[4] ver[4] origin f64×3[24] fragLen[4] vertN[4] qmin f32×3[12] qscale f32×3[12]
 const header = Buffer.alloc(64);
-header.write("FRGX",0,"ascii"); header.writeUInt32LE(4,4);   // ver 4 = 양자화 엣지 + 색 + 요소별 범위
+header.write("FRGX",0,"ascii"); header.writeUInt32LE(5,4);   // ver 5 = ver4 + frag를 raw로 저장
 header.writeDoubleLE(ox,8); header.writeDoubleLE(oy,16); header.writeDoubleLE(oz,24);
 header.writeUInt32LE(frag.length,32); header.writeUInt32LE(vertN,36);
 header.writeFloatLE(qmnx,40); header.writeFloatLE(qmny,44); header.writeFloatLE(qmnz,48);

@@ -140673,12 +140673,13 @@ async function main() {
   setLoading("\uC9C0\uC624\uBA54\uD2B8\uB9AC \uD30C\uC2F1 \uC911\u2026", `${modelName} \xB7 ${sizeMB}`, 60);
   const dv = new DataView(raw);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  let buf, edgeF32 = null, edgeCol = null, edgeRanges = null, origin = [0, 0, 0];
+  let buf, edgeF32 = null, edgeCol = null, edgeRanges = null, origin = [0, 0, 0], fragIsRaw = false;
   if (magic === "FRGX") {
     const ver = dv.getUint32(4, true);
     const ox = dv.getFloat64(8, true), oy = dv.getFloat64(16, true), oz = dv.getFloat64(24, true);
     origin = [ox, oy, oz];
     if (ver >= 3) {
+      fragIsRaw = ver >= 5;
       const fragLen = dv.getUint32(32, true), vertN = dv.getUint32(36, true);
       const qmnx = dv.getFloat32(40, true), qmny = dv.getFloat32(44, true), qmnz = dv.getFloat32(48, true);
       const qsx = dv.getFloat32(52, true), qsy = dv.getFloat32(56, true), qsz = dv.getFloat32(60, true);
@@ -140709,7 +140710,7 @@ async function main() {
   T.parse = performance.now() - t0 - T.download;
   setLoading("\uC7A5\uBA74 \uAD6C\uC131 \uC911\u2026", null, 72);
   let tm = performance.now();
-  model = await fragments.load(buf, { modelId: modelName });
+  model = await fragments.load(buf, { modelId: modelName, raw: fragIsRaw });
   T.fragLoad = performance.now() - tm;
   window.__pendingEdges = edgeF32 ? { edgeF32, edgeCol, edgeRanges, origin } : null;
   model.useCamera(camera);
@@ -140797,11 +140798,12 @@ function makeEdgeMaterialFor(qmin, qscale) {
 function parseFragxRaw(raw) {
   const dv = new DataView(raw);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  let buf, edgeData = null, edgeCol = null, edgeRanges = null, origin = [0, 0, 0], qmin = null, qscale = null;
+  let buf, edgeData = null, edgeCol = null, edgeRanges = null, origin = [0, 0, 0], qmin = null, qscale = null, fragIsRaw = false;
   if (magic === "FRGX") {
     const ver = dv.getUint32(4, true);
     origin = [dv.getFloat64(8, true), dv.getFloat64(16, true), dv.getFloat64(24, true)];
     if (ver >= 3) {
+      fragIsRaw = ver >= 5;
       const fragLen = dv.getUint32(32, true), vertN = dv.getUint32(36, true);
       qmin = [dv.getFloat32(40, true), dv.getFloat32(44, true), dv.getFloat32(48, true)];
       qscale = [dv.getFloat32(52, true), dv.getFloat32(56, true), dv.getFloat32(60, true)];
@@ -140825,7 +140827,7 @@ function parseFragxRaw(raw) {
       }
     }
   } else buf = raw;
-  return { buf, edgeData, edgeCol, edgeRanges, origin, qmin, qscale };
+  return { buf, edgeData, edgeCol, edgeRanges, origin, qmin, qscale, fragIsRaw };
 }
 async function loadExtraModels(names, T) {
   for (const name of names) {
@@ -140839,7 +140841,7 @@ async function loadExtraModels(names, T) {
       }
       const raw = await res.arrayBuffer();
       const p = parseFragxRaw(raw);
-      const m = await fragments.load(p.buf, { modelId: name });
+      const m = await fragments.load(p.buf, { modelId: name, raw: p.fragIsRaw });
       modelOriginMap.set(m, p.origin);
       m.useCamera(camera);
       scene.add(m.object);
