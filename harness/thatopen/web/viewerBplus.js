@@ -139872,6 +139872,7 @@ d1.position.set(1, 2, 1);
 scene.add(d1);
 var controls = new OrbitControls(camera, renderer.domElement);
 var dirty = true;
+var selResyncAt = 0;
 var updateBurstUntil = 0;
 function nudge(ms) {
   updateBurstUntil = Math.max(updateBurstUntil, performance.now() + (ms || 2200));
@@ -140177,6 +140178,8 @@ function loadEdges(edgeData, origin, edgeCol, edgeRanges) {
     showAll: () => showAllEdges(),
     firstId: () => edgeRangeMap.keys().next().value,
     getSel: () => selectedIds.slice(),
+    clearSel: () => clearSel(),
+    selOverlayCount: () => selOverlayGroup.children.length,
     boxSelect: (x0, y0, x1, y1) => boxSelect(x0, y0, x1, y1),
     pick: (x, y, toggle) => pickAt(x, y, toggle),
     edgeVisible: () => edgeGroup ? edgeGroup.visible : null,
@@ -140505,6 +140508,69 @@ function whitenAndOffset() {
   });
 }
 var SEL = { r: 0.1, g: 0.75, b: 1, a: 1 };
+var selOverlayGroup = new Group();
+selOverlayGroup.matrixAutoUpdate = false;
+selOverlayGroup.renderOrder = 4;
+scene.add(selOverlayGroup);
+var selOverlayMat = new MeshBasicMaterial({
+  color: new Color().setRGB(SEL.r, SEL.g, SEL.b, SRGBColorSpace),
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1
+});
+var selOverlayGen = 0;
+function clearSelOverlay() {
+  ++selOverlayGen;
+  selOverlayGroup.clear();
+}
+async function rebuildSelOverlay() {
+  const gen = ++selOverlayGen;
+  if (!selById.size) {
+    clearSelOverlay();
+    dirty = true;
+    return;
+  }
+  const built = [];
+  for (const [md, ids] of selById) {
+    if (!ids || !ids.length) continue;
+    if (md.object.visible === false) continue;
+    let chunks = null;
+    try {
+      chunks = await md.getItemDrawChunks(ids);
+    } catch {
+    }
+    if (gen !== selOverlayGen) return;
+    if (!chunks || !chunks.length) continue;
+    const tileMesh = /* @__PURE__ */ new Map();
+    md.object.traverse((o) => {
+      if (o.isMesh && o.userData && o.userData.tileId != null) tileMesh.set(o.userData.tileId, o);
+    });
+    for (const c of chunks) {
+      const tm = tileMesh.get(c.tileId);
+      if (!tm || !tm.geometry || !tm.geometry.attributes.position) continue;
+      const g = new BufferGeometry();
+      g.setAttribute("position", tm.geometry.attributes.position);
+      if (tm.geometry.index) g.setIndex(tm.geometry.index);
+      g.boundingSphere = new Sphere(new Vector3(), Infinity);
+      for (let i = 0; i < c.position.length; i++) g.addGroup(c.position[i], c.size[i], 0);
+      const om = new Mesh(g, selOverlayMat);
+      tm.updateWorldMatrix(true, false);
+      om.matrixAutoUpdate = false;
+      om.matrix.copy(tm.matrixWorld);
+      om.frustumCulled = false;
+      om.renderOrder = 4;
+      built.push(om);
+    }
+  }
+  if (gen !== selOverlayGen) {
+    return;
+  }
+  clearSelOverlay();
+  for (const om of built) selOverlayGroup.add(om);
+  selOverlayGroup.updateMatrixWorld(true);
+  dirty = true;
+}
 var secStyle = null;
 var secClipPlanes = [];
 var secPlanPlane = null;
@@ -140905,19 +140971,6 @@ function fitAll() {
 }
 var MAX_SEL = 1e5;
 var COLOR_CHUNK = 3e3;
-async function colorChunked(md, ids, color, gen) {
-  if (!md || !ids || !ids.length) return;
-  for (let i = 0; i < ids.length; i += COLOR_CHUNK) {
-    if (gen != null && gen !== selGen) return;
-    const slice = ids.slice(i, i + COLOR_CHUNK);
-    try {
-      if (color) await md.setColor(slice, color);
-      else await md.resetColor(slice);
-    } catch {
-    }
-    if (i + COLOR_CHUNK < ids.length) await new Promise((r) => setTimeout(r, 0));
-  }
-}
 async function setVisibleChunked(md, ids, visible) {
   if (!md || !ids || !ids.length) return;
   for (let i = 0; i < ids.length; i += COLOR_CHUNK) {
@@ -140987,15 +141040,8 @@ async function applySelectionMap(map, pModel, primary, propsId = null) {
   } else {
     showMultiProps();
   }
-  for (const [md, ids] of prev) {
-    await colorChunked(md, ids, null, null);
-    if (gen !== selGen) return;
-  }
-  for (const [md, ids] of selById) {
-    await colorChunked(md, ids, SEL, gen);
-    if (gen !== selGen) return;
-  }
-  nudge();
+  prev;
+  await rebuildSelOverlay();
 }
 async function applySelection(ids, primary, propsId = null) {
   const md = activeModel || model;
@@ -141013,14 +141059,12 @@ async function showSingleProps(id, md) {
 async function clearSel() {
   ++selGen;
   if (selById.size) {
-    for (const [md, ids] of selById) {
-      await colorChunked(md, ids.slice(), null, null);
-    }
     selById = /* @__PURE__ */ new Map();
     selectedIds = [];
     primaryId = null;
     selPointMap.clear();
-    nudge();
+    clearSelOverlay();
+    dirty = true;
     if (typeof refreshTreeSel === "function") refreshTreeSel();
   }
   $("sidebar").style.display = "none";
@@ -142175,9 +142219,6 @@ function unhoverNode() {
         await hm.resetHighlight();
       } catch {
       }
-      for (const [md, ids] of selById) {
-        await colorChunked(md, ids.slice(), SEL, null);
-      }
       dirty = true;
     })();
   }
@@ -142485,6 +142526,7 @@ function refreshTreeHidden() {
 }
 async function hideElems(ids) {
   if (!ids.length) return;
+  clearSelOverlay();
   const md = activeModel || model;
   const hs = hiddenOf(md);
   ids.forEach((id) => hs.add(id));
@@ -142497,6 +142539,7 @@ async function hideElems(ids) {
 }
 async function showElems(ids) {
   if (!ids.length) return;
+  clearSelOverlay();
   const md = activeModel || model;
   const hs = hiddenOf(md);
   ids.forEach((id) => hs.delete(id));
@@ -142510,6 +142553,7 @@ async function showElems(ids) {
 }
 var isoModel = null;
 async function isolateOn(keep) {
+  clearSelOverlay();
   if (isoActive) await isolateOff();
   const keepMap = keep instanceof Map ? keep : /* @__PURE__ */ new Map([[activeModel || model, (keep || []).slice()]]);
   isoActive = true;
@@ -142539,6 +142583,7 @@ async function isolateOn(keep) {
   await upd();
 }
 async function isolateOff() {
+  clearSelOverlay();
   isoActive = false;
   isolatedNode = null;
   const km = isoKeepMap;
@@ -142588,6 +142633,7 @@ function filtersActive() {
   return xrayOn || wireOn || uiMode === "xray" || uiMode === "wire" || isoActive || anyHiddenCount() > 0;
 }
 $("btnFilterReset").onclick = async () => {
+  clearSelOverlay();
   isoActive = false;
   isoKeepIds = [];
   isolatedNode = null;
@@ -142607,9 +142653,9 @@ $("btnFilterReset").onclick = async () => {
   showAllEdges();
   await setViewMode("normal");
   await upd();
-  if (selectedIds.length) {
+  if (selById.size) {
     try {
-      await colorChunked(selModel || model, selectedIds.slice(), SEL, null);
+      await rebuildSelOverlay();
     } catch {
     }
   }
@@ -142639,6 +142685,11 @@ function applySecClip(on) {
     const had = em.clippingPlanes && em.clippingPlanes.length ? 1 : 0;
     em.clippingPlanes = planes;
     if (had !== (planes.length ? 1 : 0)) em.needsUpdate = true;
+  }
+  {
+    const had = selOverlayMat.clippingPlanes && selOverlayMat.clippingPlanes.length ? 1 : 0;
+    selOverlayMat.clippingPlanes = planes;
+    if (had !== (planes.length ? 1 : 0)) selOverlayMat.needsUpdate = true;
   }
 }
 async function selectionAABB() {
@@ -143159,6 +143210,7 @@ async function setCulling(off) {
   if (!model) {
     return;
   }
+  clearSelOverlay();
   cullOff = off;
   const mode = off ? LodMode.ALL_VISIBLE : LodMode.DEFAULT;
   for (const md of allModels()) {
@@ -143673,6 +143725,11 @@ function animate() {
     lastFragUpd = now;
     whitenUntil = now + 800;
     if (xrayOn) applySurfaceOpacity();
+    if (selById.size) selResyncAt = now + 260;
+  }
+  if (selResyncAt && now >= selResyncAt && now - lastFragUpd > 90) {
+    selResyncAt = 0;
+    rebuildSelOverlay();
   }
   if (secStyle) applySecClip(true);
   if (!tweening) controls.update();

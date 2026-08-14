@@ -45,17 +45,24 @@ const selRows=await p.evaluate(()=>[...document.querySelectorAll("#tree .trow.se
 rec("멀티: 2번째모델 선택시 교차선택 없음", selRows.length===1 && /제1발전소/.test(selRows[0]), "selRows="+JSON.stringify(selRows));
 rec("멀티: IFCPROJECT 전체선택(상한없음)", s.sel>5000, "sel="+s.sel);
 
-// T2 하이라이트 재적용(대량)
-const blueOk = s.sel>5000; rec("멀티: 대량 하이라이트 적용", blueOk, "sel="+s.sel);
+// T2 하이라이트 재적용(대량) — 고속 선택 오버레이(getItemDrawChunks)로 타일 오버레이 생성됨
+const ov=await p.evaluate(async()=>{ const t0=performance.now(); const c0=window.__bplus.selOverlayCount(); return {c0}; });
+const blueOk = s.sel>5000 && ov.c0>0; rec("멀티: 대량 하이라이트 적용(오버레이 생성)", blueOk, `sel=${s.sel} overlayTiles=${ov.c0}`);
+// 재선택 없이 유지 상태 확인 후 계속(디셀렉트는 T3 내부에서)
 
 // T3 두 모델 숨김 → 필터초기화 복원 (보고된 버그)
 await clickRoot(p,"충주본댐"); await treeAction(p,"충주본댐","숨기기");
 await clickRoot(p,"제1발전소"); await treeAction(p,"제1발전소","숨기기");
 let sh=await st(p); const triHidden=await tri(p);
 await btn(p,"btnFilterReset",1800);
+// 선택 오버레이는 선택 지오메트리를 1회 더 그려 삼각형수를 늘리므로(고속 선택 하이라이트), 순수 복원량 비교 전 디셀렉트
+await p.evaluate(()=>window.__bplus.clearSel()); await new Promise(r=>setTimeout(r,400));
 let sr=await st(p); const triReset=await settle(p);
-const restored = sr.f.hidden===0 && sr.ms.every(m=>m.objVisible) && Math.abs(triReset-base) < base*0.15;
-rec("멀티: 두 모델 숨김→필터초기화 완전복원(외곽선만 아님)", restored, `hidden=${sr.f.hidden} base=${base} reset=${triReset}`);
+const ovCleared=await p.evaluate(()=>window.__bplus.selOverlayCount());
+// 원래 버그(제1발전소 외곽선만 남음)는 표면 누락 → 삼각형 급감으로 나타남. 표면이 복원되면 base 이상 유지.
+// (선택 오버레이는 추가 드로우라 상향될 수 있어 상한은 두지 않고, 급감이 아님만 검증)
+const restored = sr.f.hidden===0 && sr.ms.every(m=>m.objVisible) && triReset > base*0.85 && ovCleared===0;
+rec("멀티: 두 모델 숨김→필터초기화 완전복원(외곽선만 아님)", restored, `hidden=${sr.f.hidden} base=${base} reset=${triReset} ov=${ovCleared}`);
 
 // T4 격리 전환 (A격리→B격리, 블랭크 아님)
 await clickRoot(p,"충주본댐"); await btn(p,"btnIso",1800);

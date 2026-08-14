@@ -40,6 +40,7 @@ scene.add(new THREE.AmbientLight(0xffffff, 1.2));
 const d1 = new THREE.DirectionalLight(0xffffff, 2.0); d1.position.set(1, 2, 1); scene.add(d1);
 const controls = new OrbitControls(camera, renderer.domElement);
 let dirty = true;
+let selResyncAt = 0;   // 선택 오버레이 재동기화 예약 시각(스트리밍 정착 후)
 // 상호작용(선택/숨김/격리/복원/컬링) 후 update(true) 블로킹(대형=수초) 대신, 렌더 루프가 이 시각까지
 // 비블로킹 update()를 반복해 변경을 정착시킨다. 메인스레드/카메라는 안 얼고 변경은 ~2s 내 완전 반영.
 let updateBurstUntil = 0;
@@ -266,6 +267,8 @@ function loadEdges(edgeData, origin, edgeCol, edgeRanges){
     showAll: ()=>showAllEdges(),
     firstId: ()=>edgeRangeMap.keys().next().value,
     getSel: ()=>selectedIds.slice(),
+    clearSel: ()=>clearSel(),
+    selOverlayCount: ()=>selOverlayGroup.children.length,
     boxSelect: (x0,y0,x1,y1)=>boxSelect(x0,y0,x1,y1),
     pick: (x,y,toggle)=>pickAt(x,y,toggle),
     edgeVisible: ()=> edgeGroup? edgeGroup.visible : null,
@@ -396,6 +399,54 @@ function whitenAndOffset(){
 
 
 const SEL = { r:0.10, g:0.75, b:1.0, a:1.0 };
+// ── 선택 오버레이(GPU 고속 선택) ───────────────────────────────────────────
+// 라이브러리 내부 개선: setColor(per-item, 대형=수초·8.7s) 대신 getItemDrawChunks(≈11ms)로
+// 선택 항목이 속한 타일의 인덱스 청크만 뽑아, 타일 지오메트리(position/index)를 "공유"하는
+// 얇은 오버레이 메시로 파란색만 덧그린다. 비용 O(타일수) → 선택 개수 무관 즉시 반영.
+// 타일 지오메트리는 스트리밍 중에도 폐기되지 않고 재사용됨(probe 확인: same=55,gone=0)이라
+// 공유 참조가 안전하며 dispose 하지 않는다(공유 버퍼를 해제하면 원본 렌더가 깨짐).
+const selOverlayGroup = new THREE.Group(); selOverlayGroup.matrixAutoUpdate = false; selOverlayGroup.renderOrder = 4; scene.add(selOverlayGroup);
+const selOverlayMat = new THREE.MeshBasicMaterial({
+  color: new THREE.Color().setRGB(SEL.r, SEL.g, SEL.b, THREE.SRGBColorSpace),
+  depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+});
+let selOverlayGen = 0;
+function clearSelOverlay(){ ++selOverlayGen; selOverlayGroup.clear(); }   // gen++로 진행 중 재빌드 무효화. 공유 버퍼라 dispose 금지
+async function rebuildSelOverlay(){
+  const gen = ++selOverlayGen;
+  if(!selById.size){ clearSelOverlay(); dirty = true; return; }
+  const built = [];
+  for(const [md, ids] of selById){
+    if(!ids || !ids.length) continue;
+    if(md.object.visible === false) continue;             // 격리로 통째 숨긴 모델은 오버레이도 숨김
+    let chunks = null;
+    try{ chunks = await md.getItemDrawChunks(ids); }catch{}
+    if(gen !== selOverlayGen) return;                    // 더 새로운 재빌드가 시작됨 → 폐기
+    if(!chunks || !chunks.length) continue;
+    const tileMesh = new Map();
+    md.object.traverse(o=>{ if(o.isMesh && o.userData && o.userData.tileId!=null) tileMesh.set(o.userData.tileId, o); });
+    for(const c of chunks){
+      const tm = tileMesh.get(c.tileId);
+      if(!tm || !tm.geometry || !tm.geometry.attributes.position) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", tm.geometry.attributes.position);   // 공유(복사 없음)
+      if(tm.geometry.index) g.setIndex(tm.geometry.index);           // 공유
+      // 타일 position은 GPU 전용(.array=undefined)이라 three가 boundingSphere를 못 구함 → 미리 무한구 지정해 계산 차단
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+      for(let i=0;i<c.position.length;i++) g.addGroup(c.position[i], c.size[i], 0);  // 선택 범위만 그림
+      const om = new THREE.Mesh(g, selOverlayMat);
+      tm.updateWorldMatrix(true, false);
+      om.matrixAutoUpdate = false; om.matrix.copy(tm.matrixWorld);   // 그룹이 항등이라 matrix=worldMatrix
+      om.frustumCulled = false; om.renderOrder = 4;
+      built.push(om);
+    }
+  }
+  if(gen !== selOverlayGen){ return; }
+  clearSelOverlay();
+  for(const om of built) selOverlayGroup.add(om);
+  selOverlayGroup.updateMatrixWorld(true);
+  dirty = true;
+}
 // 단면 자르기: 회전형(OBB, Speckle SectionTool 방식) / 평면도(층 수평 단면) — 선택 패널로 전환
 let secStyle=null;                 // null | "plane"(회전형 OBB) | "plan"(평면도)
 let secClipPlanes=[];              // 현재 활성 클리핑 평면(모델 재질에 적용)
@@ -774,10 +825,9 @@ async function applySelectionMap(map, pModel, primary, propsId=null){
   if(!selectedIds.length){ $("sidebar").style.display="none"; }
   else if(propsId!=null){ showSingleProps(propsId, pModel); }        // 속성 패널 즉시(내부 async는 백그라운드)
   else { showMultiProps(); }
-  // ② 3D 색상: 이전 해제 → 새 색 (비블로킹, 렌더 루프 burst가 반영). 새 선택 시작되면 gen으로 중단.
-  for(const [md, ids] of prev){ await colorChunked(md, ids, null, null); if(gen!==selGen) return; }
-  for(const [md, ids] of selById){ await colorChunked(md, ids, SEL, gen); if(gen!==selGen) return; }
-  nudge();
+  // ② 3D 강조: 타일 인덱스 청크 오버레이(≈11ms, 개수 무관 즉시). setColor per-item 경로 대체.
+  prev;   // (구 setColor 해제 불필요 — 오버레이는 통째 재빌드)
+  await rebuildSelOverlay();
 }
 // 단일 모델 선택(트리·3D클릭) — activeModel 기준으로 map 구성
 async function applySelection(ids, primary, propsId=null){
@@ -795,8 +845,8 @@ async function showSingleProps(id, md){
 async function clearSel(){
   ++selGen;                                                   // 진행 중인 선택 요청 무효화
   if(selById.size){
-    for(const [md, ids] of selById){ await colorChunked(md, ids.slice(), null, null); }   // 모델별 청크 해제
-    selById=new Map(); selectedIds=[]; primaryId=null; selPointMap.clear(); nudge();
+    selById=new Map(); selectedIds=[]; primaryId=null; selPointMap.clear();
+    clearSelOverlay(); dirty=true;                              // 오버레이 즉시 제거
     if(typeof refreshTreeSel==="function") refreshTreeSel();
   }
   $("sidebar").style.display="none"; syncPropSearchVisible();
@@ -1426,7 +1476,7 @@ function hoverNode(node){ if(hoverTimer) clearTimeout(hoverTimer);
     hoverModel=mdlOf(node);
     try{ await hoverModel.highlight(ids,{color:HOVER}); hoverActive=true; dirty=true; }catch{} }, 45); }
 function unhoverNode(){ if(hoverTimer){ clearTimeout(hoverTimer); hoverTimer=null; }
-  if(hoverActive){ hoverActive=false; const hm=hoverModel||model; (async()=>{ try{ await hm.resetHighlight(); }catch{} for(const [md,ids] of selById){ await colorChunked(md, ids.slice(), SEL, null); } dirty=true; })(); } }
+  if(hoverActive){ hoverActive=false; const hm=hoverModel||model; (async()=>{ try{ await hm.resetHighlight(); }catch{} dirty=true; })(); } }   // 선택은 오버레이(독립 레이어)라 재적용 불필요
 // 모두 펼치기(레벨별 cascade, 4000행 상한) / 모두 접기
 $("btnTreeExpand").onclick=()=>{ let guard=0; const step=()=>{ if(guard++>40) return;
   const closed=[...$("tree").querySelectorAll(".ttog")].filter(t=>t.textContent==="▸");
@@ -1619,14 +1669,15 @@ function refreshTreeHidden(){
     if(node.localId!=null) node._hidden = hiddenOf(node._model).has(node.localId);
     updateRowState(row); });
 }
-async function hideElems(ids){ if(!ids.length) return; const md=activeModel||model; const hs=hiddenOf(md); ids.forEach(id=>hs.add(id)); try{ await md.setVisible(ids,false); }catch{} setElemsEdgeHidden(ids,true,md); await upd(); }
-async function showElems(ids){ if(!ids.length) return; const md=activeModel||model; const hs=hiddenOf(md); ids.forEach(id=>hs.delete(id));
+async function hideElems(ids){ if(!ids.length) return; clearSelOverlay(); const md=activeModel||model; const hs=hiddenOf(md); ids.forEach(id=>hs.add(id)); try{ await md.setVisible(ids,false); }catch{} setElemsEdgeHidden(ids,true,md); await upd(); }
+async function showElems(ids){ if(!ids.length) return; clearSelOverlay(); const md=activeModel||model; const hs=hiddenOf(md); ids.forEach(id=>hs.delete(id));
   // 격리 중이면 keep에 없는 요소는 계속 숨김 유지
   const toShow = isoActive ? ids.filter(id=>isoKeepIds.includes(id)) : ids;
   try{ if(toShow.length) await md.setVisible(toShow,true); }catch{} setElemsEdgeHidden(toShow,false,md); await upd(); }
 let isoModel=null;   // 격리 중인 대상 모델(off 시 이 모델만 아이템 가시성 복원)
 // keep: localId[] (단일모델, activeModel 기준) 또는 Map<model, localId[]> (멀티모델)
 async function isolateOn(keep){
+  clearSelOverlay();                  // 스테일 참조 방지(setVisible로 타일 교체됨) — 정착 후 재빌드
   if(isoActive) await isolateOff();   // 격리는 항상 하나만 — 기존 격리 먼저 완전 해제
   const keepMap = (keep instanceof Map) ? keep : new Map([[activeModel||model, (keep||[]).slice()]]);
   isoActive=true; isoKeepMap=keepMap; isoKeepIds=[...keepMap.values()].flat();
@@ -1643,6 +1694,7 @@ async function isolateOn(keep){
   await upd();
 }
 async function isolateOff(){
+  clearSelOverlay();
   isoActive=false; isolatedNode=null;
   const km=isoKeepMap; isoKeepMap=new Map(); isoKeepIds=[]; isoModel=null;
   for(const md of allModels()){
@@ -1671,6 +1723,7 @@ function filtersActive(){
   return xrayOn || wireOn || uiMode==="xray" || uiMode==="wire" || isoActive || (anyHiddenCount()>0);
 }
 $("btnFilterReset").onclick = async()=>{
+  clearSelOverlay();                                                   // 스테일 참조 방지 — 복원 후 재빌드
   isoActive=false; isoKeepIds=[]; isolatedNode=null; isoModel=null;   // 격리 상태 해제(전 모델 복원 위해)
   for(const md of allModels()){
     md.object.visible=true;
@@ -1683,7 +1736,7 @@ $("btnFilterReset").onclick = async()=>{
   showAllEdges();                                     // 정밀 외곽선 전체 복원
   await setViewMode("normal");                         // 투시/와이어 OFF + opacity 원복 + 버튼 동기화
   await upd();                                         // fragments 가시성 변경을 렌더에 반영(flush)
-  if(selectedIds.length){ try{ await colorChunked(selModel||model, selectedIds.slice(), SEL, null); }catch{} }  // 선택 강조 유지(대량 청크)
+  if(selById.size){ try{ await rebuildSelOverlay(); }catch{} }   // 선택 강조 오버레이 재빌드(가시성 복원 후 새 타일 반영)
   $("btnFilterReset").classList.remove("show");
   setTxt("status","필터 초기화됨");
 };
@@ -1705,6 +1758,8 @@ function applySecClip(on){
     const ls=s.group&&s.group.children[0]; const em=ls&&ls.material; if(!em) continue;
     const had=(em.clippingPlanes&&em.clippingPlanes.length)?1:0; em.clippingPlanes=planes; if(had!==(planes.length?1:0)) em.needsUpdate=true;
   }
+  // 선택 오버레이도 동일하게 잘리도록
+  { const had=(selOverlayMat.clippingPlanes&&selOverlayMat.clippingPlanes.length)?1:0; selOverlayMat.clippingPlanes=planes; if(had!==(planes.length?1:0)) selOverlayMat.needsUpdate=true; }
 }
 
 // 현재 선택 객체들의 AABB(THREE.Box3) — 없거나 실패 시 null (fragments getBoxes 사용)
@@ -2000,6 +2055,7 @@ $("btnReset").onclick = doFullReset;
 let cullOff = false;
 async function setCulling(off){
   if(!model){ return; }
+  clearSelOverlay();   // LOD 모드 전환으로 타일 지오메트리 교체 가능 → 스테일 참조 방지, nudge 후 재빌드
   cullOff = off;
   const mode = off ? FRAGS.LodMode.ALL_VISIBLE : FRAGS.LodMode.DEFAULT;
   for(const md of allModels()){ try{ md.setLodMode(mode); }catch(e){ console.warn("setLodMode 실패", e); } }   // 멀티: 전 모델
@@ -2304,7 +2360,10 @@ function animate(){
   const tweening = camTween!==null;
   if(!tweening && (dirty || now < updateBurstUntil) && now - lastFragUpd > 90){ fragments.update(); if(now>=updateBurstUntil) dirty=false; lastFragUpd = now; whitenUntil = now+800;
     if(xrayOn) applySurfaceOpacity();   // LOD 재질 교체 후에도 투시 유지(60메시 traverse — 가벼움)
+    if(selById.size) selResyncAt = now + 260;   // 스트리밍으로 새 타일 유입 → 정착 후 선택 오버레이 재빌드 예약
   }
+  // 카메라 정착 시 오버레이 재동기화(타일 지오메트리는 폐기 안 되므로 지연돼도 크래시 없음)
+  if(selResyncAt && now >= selResyncAt && now - lastFragUpd > 90){ selResyncAt = 0; rebuildSelOverlay(); }
   if(secStyle) applySecClip(true);   // LOD로 늘어나는 재질까지 매 프레임 클리핑 보장(count 변화 시에만 recompile)
   if(!tweening) controls.update();   // 트윈 중엔 카메라 자세를 직접 제어(controls가 덮어쓰지 않도록)
   if(!tweening && edgeGroup && now < whitenUntil && now - lastWhiten > 120){ whitenAndOffset(); lastWhiten = now; }  // LOD가 색 되돌린 것만 보정
