@@ -140179,7 +140179,18 @@ function loadEdges(edgeData, origin, edgeCol, edgeRanges) {
     firstId: () => edgeRangeMap.keys().next().value,
     getSel: () => selectedIds.slice(),
     clearSel: () => clearSel(),
+    selectIds: (ids) => applySelection(ids.slice(), ids[ids.length - 1]),
+    // 테스트용 id 직접 선택
     selOverlayCount: () => selOverlayGroup.children.length,
+    // 오버레이가 실제로 그리는 삼각형수(그룹 합) vs 공유 타일 전체 삼각형수 — 오버드로우 회귀 검증용
+    selOverlayTris: () => {
+      let g2 = 0, w = 0;
+      for (const om of selOverlayGroup.children) {
+        for (const gr of om.geometry.groups) g2 += gr.count / 3;
+        w += (om.geometry.index ? om.geometry.index.count : 0) / 3;
+      }
+      return { groupTris: g2, wholeTilesTris: w };
+    },
     boxSelect: (x0, y0, x1, y1) => boxSelect(x0, y0, x1, y1),
     pick: (x, y, toggle) => pickAt(x, y, toggle),
     edgeVisible: () => edgeGroup ? edgeGroup.visible : null,
@@ -140554,7 +140565,7 @@ async function rebuildSelOverlay() {
       if (tm.geometry.index) g.setIndex(tm.geometry.index);
       g.boundingSphere = new Sphere(new Vector3(), Infinity);
       for (let i = 0; i < c.position.length; i++) g.addGroup(c.position[i], c.size[i], 0);
-      const om = new Mesh(g, selOverlayMat);
+      const om = new Mesh(g, [selOverlayMat]);
       tm.updateWorldMatrix(true, false);
       om.matrixAutoUpdate = false;
       om.matrix.copy(tm.matrixWorld);
@@ -143761,7 +143772,7 @@ if (DEBUG) window.__b = { get model() {
   return model;
 }, camera, controls, get box() {
   return box;
-}, scene };
+}, scene, renderer };
 main().catch((e) => {
   errorLoading(e.message);
   setTxt("status", "ERROR: " + e.message);

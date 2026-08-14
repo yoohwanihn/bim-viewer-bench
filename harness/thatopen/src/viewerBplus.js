@@ -268,7 +268,10 @@ function loadEdges(edgeData, origin, edgeCol, edgeRanges){
     firstId: ()=>edgeRangeMap.keys().next().value,
     getSel: ()=>selectedIds.slice(),
     clearSel: ()=>clearSel(),
+    selectIds: (ids)=>applySelection(ids.slice(), ids[ids.length-1]),   // 테스트용 id 직접 선택
     selOverlayCount: ()=>selOverlayGroup.children.length,
+    // 오버레이가 실제로 그리는 삼각형수(그룹 합) vs 공유 타일 전체 삼각형수 — 오버드로우 회귀 검증용
+    selOverlayTris: ()=>{ let g=0,w=0; for(const om of selOverlayGroup.children){ for(const gr of om.geometry.groups) g+=gr.count/3; w+=(om.geometry.index?om.geometry.index.count:0)/3; } return {groupTris:g, wholeTilesTris:w}; },
     boxSelect: (x0,y0,x1,y1)=>boxSelect(x0,y0,x1,y1),
     pick: (x,y,toggle)=>pickAt(x,y,toggle),
     edgeVisible: ()=> edgeGroup? edgeGroup.visible : null,
@@ -434,7 +437,9 @@ async function rebuildSelOverlay(){
       // 타일 position은 GPU 전용(.array=undefined)이라 three가 boundingSphere를 못 구함 → 미리 무한구 지정해 계산 차단
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
       for(let i=0;i<c.position.length;i++) g.addGroup(c.position[i], c.size[i], 0);  // 선택 범위만 그림
-      const om = new THREE.Mesh(g, selOverlayMat);
+      // ★ 재질을 "배열"로 줘야 three가 geometry.groups를 존중해 그룹 범위만 그림.
+      //   단일 재질이면 groups 무시하고 인덱스 전체(=타일 내 모든 객체)를 그려 오버드로우됨.
+      const om = new THREE.Mesh(g, [selOverlayMat]);
       tm.updateWorldMatrix(true, false);
       om.matrixAutoUpdate = false; om.matrix.copy(tm.matrixWorld);   // 그룹이 항등이라 matrix=worldMatrix
       om.frustumCulled = false; om.renderOrder = 4;
@@ -2378,5 +2383,5 @@ function animate(){
   stats.end(); requestAnimationFrame(animate);
 }
 animate();
-if(DEBUG) window.__b = { get model(){return model;}, camera, controls, get box(){return box;}, scene };
+if(DEBUG) window.__b = { get model(){return model;}, camera, controls, get box(){return box;}, scene, renderer };
 main().catch(e=>{ errorLoading(e.message); setTxt("status","ERROR: "+e.message); console.error(e); });

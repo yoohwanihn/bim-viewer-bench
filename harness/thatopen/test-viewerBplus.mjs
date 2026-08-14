@@ -133,6 +133,21 @@ await btn(p,"btnIso",1200); let si=await st(p);
 rec("단일: 격리 동작", si.f.iso, "iso="+si.f.iso);
 await btn(p,"btnIso",1200); let sio=await st(p);
 rec("단일: 격리 해제", !sio.f.iso, "iso="+sio.f.iso);
+// 선택 오버레이 오버드로우 회귀: 단일 객체 선택 시 오버레이는 그 객체 삼각형만 그려야 함(공유 타일 전체 X)
+const od=await p.evaluate(async()=>{
+  const m=window.__b.model, R=window.__b.renderer, scene=window.__b.scene, cam=window.__b.camera;
+  const all=await m.getLocalIds();
+  await window.__bplus.selectIds([all[100]]); await new Promise(r=>setTimeout(r,700));
+  const t=window.__bplus.selOverlayTris();
+  const vis=m.object.visible; m.object.visible=false;
+  const eg=[]; scene.traverse(o=>{ if(o.isLineSegments&&o.visible){ eg.push(o); o.visible=false; } });
+  const pa=R.info.autoReset; R.info.autoReset=false; R.info.reset(); R.render(scene,cam); const rendered=R.info.render.triangles;
+  m.object.visible=vis; for(const o of eg) o.visible=true; R.info.autoReset=pa;
+  await window.__bplus.clearSel();
+  return {group:t.groupTris, whole:t.wholeTilesTris, rendered};
+});
+// 렌더된 삼각형 = 그룹 합(오버레이는 선택 범위만) AND 그룹 < 공유 타일 전체(오버드로우 아님)
+rec("단일: 선택 오버레이 오버드로우 없음(그룹만 렌더)", od.rendered===od.group && od.group>0 && od.group < od.whole, `rendered=${od.rendered} group=${od.group} wholeTiles=${od.whole}`);
 rec("단일: 에러 없음", p._errs.length===0, "errs="+p._errs.length+" "+(p._errs[0]||""));
 await p.close();
 }
