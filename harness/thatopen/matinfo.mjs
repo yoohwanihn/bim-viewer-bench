@@ -1,0 +1,15 @@
+import puppeteer from "puppeteer";
+const b=await puppeteer.launch({headless:"new",executablePath:"/usr/bin/google-chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+const p=await b.newPage();
+await p.goto("http://localhost:8090/viewerBplus.html?model=용담본댐",{waitUntil:"load",timeout:90000});
+await p.waitForFunction(()=>/READY/.test(document.getElementById("status").textContent),{timeout:150000}).catch(()=>{});
+await new Promise(r=>setTimeout(r,2500));
+const info=await p.evaluate(()=>{ const V=window.__b; const out=[]; let n=0;
+  V.model.object.traverse(o=>{ if(o.isMesh && n<6){ n++;
+    const m=Array.isArray(o.material)?o.material[0]:o.material;
+    out.push({type:m?.type, color:m?.color?.getHexString?.(), vc:m?.vertexColors, hasColorAttr:!!o.geometry?.attributes?.color, transparent:m?.transparent, opacity:m?.opacity, emissive:m?.emissive?.getHexString?.() });
+  }});
+  return out;
+});
+console.log(JSON.stringify(info,null,1));
+await b.close();

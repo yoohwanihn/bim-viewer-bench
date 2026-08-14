@@ -1,0 +1,6 @@
+model,IFC_MB,result,import_parse_sec,import_e2e_sec,objects,geometries,client_download_sec,client_download_MB,version_id,render_tti_sec
+용담본댐,65.6,success,17.7,25,56636,974,2.6,14.9,c8e0c9588f,13.7
+충주본댐,161.8,success,65.1,69,165629,,6.8,42.8,75691f8715,50.3
+운문댐-보조여수로,361.4,success,160.0,164,339530,1073,12.9,86.7,ad0075d072,80.7
+용담제1수력,409.6,success,,,382406,,15.5,103.4,5e2b89abea,101.4
+충주댐-제1발전소,499.5,success,200.7,191,377778,5641,17.2,97.4,ed699a4ded,162.3

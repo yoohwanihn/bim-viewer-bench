@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"/>
+<title>ThatOpen · 원본 IFC 직접(A) 벤치</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#14181d;font-family:Pretendard,system-ui,sans-serif}
+  #hud{position:fixed;top:10px;right:10px;z-index:10;background:rgba(20,24,29,.86);color:#e8edf2;
+       border:1px solid #2b333c;border-radius:10px;padding:12px 14px;font-size:12.5px;min-width:230px;line-height:1.9}
+  #hud b{color:#6fd3ff}
+  #hud .k{display:inline-block;width:130px;color:#9aa7b3}
+  #status{position:fixed;bottom:12px;left:12px;z-index:10;color:#cfe;background:rgba(20,24,29,.8);
+          padding:6px 12px;border-radius:8px;font-size:12px}
+  .stat{margin-top:6px;border-top:1px solid #2b333c;padding-top:6px}
+</style></head><body>
+<div id="hud">
+  <div>모델 <b id="mname"></b></div>
+  <div><span class="k">IFC 크기</span><b id="size">–</b></div>
+  <div><span class="k">다운로드</span><b id="download">–</b></div>
+  <div><span class="k">브라우저 파싱+변환</span><b id="parse">–</b></div>
+  <div><span class="k">fragments.load</span><b id="load">–</b></div>
+  <div><span class="k">TTI(fetch→조작)</span><b id="tti">–</b></div>
+  <div class="stat"><span class="k">삼각형</span><b id="tris">–</b></div>
+  <div><span class="k">draw calls</span><b id="calls">–</b></div>
+  <div><span class="k">JS heap</span><b id="heap">–</b></div>
+</div>
+<div id="status">로딩…</div>
+<script>document.getElementById('mname').textContent=new URLSearchParams(location.search).get('model')||'용담본댐';</script>
+<script type="module" src="./viewerA.js"></script>
+</body></html>

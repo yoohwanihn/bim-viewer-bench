@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>xeokit+ (Speckle 유사 UI)</title>
+<style>
+  :root{--bg:#0f1319;--panel:#171d25;--line:#2a323d;--ink:#e8edf2;--sub:#9aa7b3;--pri:#6fd3ff}
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Pretendard,system-ui,sans-serif}
+  #cv{position:absolute;inset:0;width:100%;height:100%}
+  #top{position:absolute;top:0;left:0;right:0;height:44px;background:rgba(23,29,37,.92);border-bottom:1px solid var(--line);
+       display:flex;align-items:center;gap:6px;padding:0 10px;z-index:10;backdrop-filter:blur(4px)}
+  #top .t{font-weight:800;font-size:13px;margin-right:8px}
+  #top .m{color:var(--sub);font-size:11.5px;margin-right:auto}
+  button{background:#223040;color:var(--pri);border:1px solid #33475c;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}
+  button:hover{background:#2b3d50} button.on{background:var(--pri);color:#08131c}
+  #tree{position:absolute;top:52px;left:8px;width:280px;max-height:calc(100% - 100px);overflow:auto;
+        background:rgba(23,29,37,.92);border:1px solid var(--line);border-radius:10px;padding:8px;z-index:8;font-size:12.5px}
+  #tree .xeokit-tree-panel{color:var(--ink)}
+  #propPanel{position:absolute;top:52px;right:8px;width:300px;max-height:calc(100% - 100px);overflow:auto;display:none;
+        background:rgba(23,29,37,.95);border:1px solid var(--line);border-radius:10px;z-index:9}
+  #propHead{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--line);font-weight:800;font-size:13px}
+  #propClose{cursor:pointer;color:var(--sub);border:none;background:none;font-size:16px}
+  #props{padding:6px 12px 12px}
+  .prow{display:grid;grid-template-columns:40% 60%;gap:6px;padding:5px 0;border-bottom:1px solid #222a33;font-size:12px}
+  .pk{color:var(--sub)} .pv{word-break:break-all}
+  #status{position:absolute;bottom:8px;right:8px;background:rgba(23,29,37,.9);border:1px solid var(--line);border-radius:8px;
+          padding:6px 12px;font-size:12px;color:var(--sub);z-index:8}
+  .hud{position:absolute;bottom:8px;left:110px;display:flex;gap:12px;font-size:11.5px;color:var(--sub);z-index:8;
+       background:rgba(23,29,37,.9);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+  .hud b{color:var(--ink)}
+  /* xeokit tree 기본 스타일 보정 */
+  #tree ul{list-style:none;padding-left:14px;margin:2px 0} #tree li{margin:1px 0}
+  #tree a{color:var(--ink);text-decoration:none} #tree .plus,#tree .minus{cursor:pointer;color:var(--pri);margin-right:4px}
+</style></head><body>
+<canvas id="cv"></canvas>
+
+<div id="top">
+  <span class="t">🧊 xeokit<span style="color:var(--pri)">+</span></span>
+  <span class="m"><b id="mname">…</b> · <span id="nobj">…</span> 객체 · <span id="size">…</span></span>
+  <button id="btnFit">전체보기</button>
+  <button id="btnIso">선택 격리</button>
+  <button id="btnHide">숨기기</button>
+  <button id="btnXray">주변 투명</button>
+  <button id="btnShowAll">모두 표시</button>
+  <button id="btnSection">단면</button>
+  <button id="btnMeasure">측정</button>
+  <button id="btnReset">초기화</button>
+</div>
+
+<div id="tree"></div>
+
+<div id="propPanel">
+  <div id="propHead"><span>📋 <span id="selName">속성</span></span><button id="propClose">✕</button></div>
+  <div id="props"></div>
+</div>
+
+<div class="hud"><span>렌더 <b id="tris">—</b></span><span>load <b id="load">—</b></span></div>
+<div id="status">로딩 중…</div>
+
+<script src="viewerXplus.js"></script>
+</body></html>

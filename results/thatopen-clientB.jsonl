@@ -1,0 +1,70 @@
+{
+  "model": "용담본댐",
+  "status": "READY",
+  "size": "4.00 MB",
+  "download": "59 ms",
+  "load": "703 ms",
+  "tti": "762 ms (fetch→interactive)",
+  "tris": "186,350",
+  "calls": "94",
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
+
+{
+  "model": "충주본댐",
+  "status": "READY",
+  "size": "10.43 MB",
+  "download": "143 ms",
+  "load": "1292 ms",
+  "tti": "1435 ms (fetch→interactive)",
+  "tris": "465,337",
+  "calls": "206",
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
+
+{
+  "model": "운문댐-보조여수로",
+  "status": "READY",
+  "size": "6.53 MB",
+  "download": "95 ms",
+  "load": "961 ms",
+  "tti": "1056 ms (fetch→interactive)",
+  "tris": "234,808",
+  "calls": "49",
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
+
+{
+  "model": "용담제1수력",
+  "status": "READY",
+  "size": "26.71 MB",
+  "download": "299 ms",
+  "load": "3636 ms",
+  "tti": "3935 ms (fetch→interactive)",
+  "tris": "1,192,557",
+  "calls": "470",
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
+
+{
+  "model": "충주댐-제1발전소",
+  "status": "READY",
+  "size": "33.06 MB",
+  "download": "376 ms",
+  "load": "1809 ms",
+  "tti": "2186 ms (fetch→interactive)",
+  "tris": "75,825",
+  "calls": "116",
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
+

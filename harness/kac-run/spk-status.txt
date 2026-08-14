@@ -1,0 +1,1 @@
+FAIL: {"parser": "speckle_ifc", "job_id": "317a60799f", "project_id": "5afef659a1", "@mt": "job processing failed", "@t": "2026-08-13T01:13:30.962328Z", "@x": "Traceb model=fe73dd6891

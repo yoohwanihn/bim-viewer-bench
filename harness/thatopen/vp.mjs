@@ -1,0 +1,15 @@
+import puppeteer from "puppeteer"; import fs from "fs";
+const model=process.argv[2]||"충주댐-제1발전소"; const K=parseFloat(process.argv[3]||"0.35");
+const b=await puppeteer.launch({headless:"new",executablePath:"/usr/bin/google-chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+const p=await b.newPage(); await p.setViewport({width:1200,height:800});
+await p.goto("http://localhost:8090/viewerBplus.html?model="+encodeURIComponent(model),{waitUntil:"load",timeout:120000});
+await p.waitForFunction(()=>/READY/.test(document.getElementById("status").textContent),{timeout:200000}).catch(()=>{});
+await new Promise(r=>setTimeout(r,4500));
+await p.evaluate((K)=>{ const V=window.__b,bx=V.box,mn=bx.min,mx=bx.max;
+  const cx=(mn.x+mx.x)/2,cy=(mn.y+mx.y)/2,cz=(mn.z+mx.z)/2; const R=Math.hypot(mx.x-mn.x,mx.y-mn.y,mx.z-mn.z);
+  V.camera.position.set(cx+R*K, cy+R*K*0.9, cz+R*K); V.controls.target.set(cx,cy,cz);
+  V.camera.near=R/6000;V.camera.far=R*10;V.camera.up.set(0,1,0);V.camera.updateProjectionMatrix();V.controls.update(); },K);
+await new Promise(r=>setTimeout(r,2500));
+fs.writeFileSync("/tmp/vp.png", await p.screenshot());
+console.log("ok");
+await b.close();

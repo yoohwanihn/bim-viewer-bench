@@ -1,0 +1,10 @@
+import puppeteer from "puppeteer"; import fs from "fs";
+const url=process.argv[2], out=process.argv[3];
+const b=await puppeteer.launch({headless:"new",executablePath:"/usr/bin/google-chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+const p=await b.newPage(); await p.setViewport({width:1000,height:640});
+p.on("pageerror",e=>console.log("ERR:",String(e).slice(0,100)));
+await p.goto(url,{waitUntil:"load",timeout:120000});
+await new Promise(r=>setTimeout(r,9000));
+fs.writeFileSync(out, await p.screenshot());
+console.log("ok "+out);
+await b.close();

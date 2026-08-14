@@ -1,0 +1,29 @@
+# 의존성 (npm install로 재생성)
+**/node_modules/
+
+# 대용량 모델·변환 산출물 (재생성 가능, GitHub 100MB 한계)
+harness/**/web/data/
+converted/
+model/
+*.ifc
+*.fragx
+*.fragx.br
+*.fragx.gz
+*.frag
+*.frag.br
+*.frag.gz
+*.xkt
+*.wasm
+*.glb
+*.gltf
+*.laz
+*.las
+
+# 임시 진단 스크립트·스크래치
+_*.mjs
+scratchpad/
+/tmp/
+
+# OS
+.DS_Store
+Thumbs.db

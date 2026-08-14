@@ -1,0 +1,404 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>BIM 뷰어 벤치 허브</title>
+<style>
+  :root{--bg:#0f1319;--card:#171d25;--line:#2a323d;--ink:#e8edf2;--sub:#9aa7b3;--pri:#6fd3ff;--ok:#57d38c;--warn:#ffcf6f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Pretendard,system-ui,sans-serif;padding:24px}
+  h1{font-size:20px;margin:0 0 4px} .sub{color:var(--sub);font-size:13px;margin-bottom:18px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-bottom:16px}
+  .legend b{color:var(--ink)}
+  table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:13px;vertical-align:middle}
+  th{background:#1c232c;color:var(--sub);font-weight:700;font-size:12px}
+  tr:last-child td{border-bottom:0}
+  .mname{font-weight:700}.msize{color:var(--sub);font-size:11.5px}
+  a.btn{display:inline-block;text-decoration:none;background:#223040;color:var(--pri);border:1px solid #33475c;
+        border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:700;white-space:nowrap}
+  a.btn:hover{background:#2b3d50}
+  a.btn.a{color:#ffb3a7;border-color:#5c3a34;background:#2e2320}
+  a.btn.x{color:#c9b6ff;border-color:#4a3d5c;background:#241f2e}
+  .na{color:#6b7580;font-size:12px;font-weight:700}
+  .dlrow{display:flex;gap:6px;margin-top:5px}
+  .dl{font-size:11px;color:#9fb8cc;text-decoration:none;border:1px solid #33475c;border-radius:5px;padding:1px 6px;background:#1b2530}
+  .dl:hover{color:#cfe;background:#243447;border-color:#4a6178}
+  .dlsz{color:#6f8296;font-size:10px;margin-left:4px}
+  .vtag{font-size:10px;padding:0 5px;border-radius:4px;background:#2b4a2f;color:#8fe0a0;margin-left:2px}
+  .vtag.off{background:#3a3540;color:#c9b6ff}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+  .rdy{background:var(--ok)} .cvt{background:var(--warn);animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  /* 한계 테스트용 대용량 모델 행 — 일반 벤치 대상과 구분 */
+  tr.stress td{background:#221c17;border-top:1px solid #5c4a34}
+  .tag{display:inline-block;background:#4a3a1e;color:var(--warn);border:1px solid #6b5427;
+       border-radius:5px;padding:1px 6px;font-size:10.5px;font-weight:700;vertical-align:2px;margin-left:4px}
+  .note{margin-top:16px;color:var(--sub);font-size:12px;line-height:1.8}
+  code{background:#1c232c;padding:1px 6px;border-radius:5px;color:#cfe}
+</style></head><body>
+<h1>🧪 BIM 뷰어 성능 벤치 허브</h1>
+<div class="sub">뷰어 × 모델 클릭 이동. 새 탭에서 열림. FPS는 <code>F12 → Rendering → Frame Rendering Stats</code>.</div>
+<div class="legend">
+  <span><b>ThatOpen Fragments</b> 사전 .frag 변환 후 로드(권장·최적)</span>
+  <span><b>ThatOpen web-ifc</b> 원본 IFC 브라우저 직접 파싱(한계 테스트)</span>
+  <span><b>xeokit</b> XKT 로드</span>
+  <span><span class="dot rdy"></span>준비됨 <span class="dot cvt"></span>변환 중</span>
+</div>
+<table><thead><tr>
+  <th style="width:220px">모델</th><th>ThatOpen&nbsp;Fragments<br><span class="msize">사전변환 .frag</span></th>
+  <th>ThatOpen&nbsp;web-ifc<br><span class="msize">원본 직접</span></th><th>xeokit<br><span class="msize">XKT</span></th>
+  <th>xeokit+<br><span class="msize">Speckle UI·AGPL</span></th>
+  <th>ThatOpen+<br><span class="msize">Speckle UI·MIT</span></th>
+  <th>Speckle<br><span class="msize">서버 뷰어</span></th>
+</tr></thead><tbody id="rows"></tbody></table>
+
+<div style="margin-top:22px;padding:16px 18px;background:linear-gradient(180deg,#1a2230,#171d25);border:1px solid #33475c;border-radius:12px">
+  <div style="font-weight:800;font-size:15px;margin-bottom:4px">🧪 Speckle 유사 UI/UX 직접 구현 <span style="font-weight:600;color:var(--sub);font-size:12px">(정적 파일만으로 클릭→속성·트리·단면·측정)</span></div>
+  <div class="msize" style="margin-bottom:10px;line-height:1.7">
+    두 뷰어에 Speckle 같은 상호작용을 붙였습니다 — <b>클릭 → IFC 속성 패널</b>(이름·타입·<b>Pset 값 전체</b>: 식별정보·관리정보·제품정보·분류체계 등 실제 값), <b>객체 트리</b>, <b>선택 격리·숨김·주변 투명</b>, <b>단면</b>, <b>거리 측정</b>. 둘 다 <b>상시 서버·DB 없이</b> 정적 파일만으로 Speckle급 속성조회 구현.
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px">
+    <div style="background:#241f2e;border:1px solid #4a3d5c;border-radius:10px;padding:11px 13px">
+      <div style="font-weight:800;color:#c9b6ff;font-size:13px">🧪 xeokit+ <span style="color:#ff8a80;font-size:11px">· AGPL-3.0 ⚠️</span></div>
+      <div class="msize" style="line-height:1.6;margin-top:4px">.xkt 임베드 메타데이터 활용. 내장 플러그인 조립 → <b>구축 ≈4.5분</b>. 성능 최고이나 <b>폐쇄배포 시 상용 라이선스 필요</b>.</div>
+      <div id="xplus-btns" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+    </div>
+    <div style="background:#1c232c;border:1px solid #33475c;border-radius:10px;padding:11px 13px">
+      <div style="font-weight:800;color:var(--pri);font-size:13px">🟦 ThatOpen+ <span style="color:var(--ok);font-size:11px">· MIT/MPL ✅ 라이선스 클린</span></div>
+      <div class="msize" style="line-height:1.6;margin-top:4px">.frag 임베드 속성을 fragments API로 조회(<b>Pset 값까지</b>). <b>구축 ≈8.5분</b>. <b>폐쇄소스 정부 납품에 라이선스 비용 0</b> — 실무 추천.</div>
+      <div id="bplus-btns" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+    </div>
+  </div>
+  <div style="background:#1c232c;border:1px solid #33475c;border-radius:10px;padding:11px 13px">
+    <div style="font-weight:800;color:var(--pri);font-size:13px">🟦 ThatOpen+ 멀티로드 <span style="color:var(--sub);font-size:11px">· 여러 모델을 한 장면에 함께 로드 (IFC 원본 좌표 그대로)</span></div>
+    <div class="msize" style="line-height:1.6;margin-top:4px">체크한 모델들을 <b>각각 .frag로 파싱해 함께 표시</b>. 모델별·합계 로딩시간이 뷰어 하단·콘솔에 나옵니다. (2개 이상 선택)</div>
+    <div id="multi-picks" style="display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px"></div>
+    <div style="margin-top:9px;display:flex;align-items:center;gap:10px">
+      <button id="multi-open" class="btn" style="cursor:pointer;border:none;opacity:.5;pointer-events:none">▶ 멀티로드 열기</button>
+      <span id="multi-hint" class="msize">모델을 2개 이상 선택하세요</span>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:22px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:12px">
+  <div style="font-weight:800;font-size:15px;margin-bottom:8px">🏁 뷰어 4종 성능 비교 <span style="font-weight:600;color:var(--sub);font-size:12px">(항목별 · 같은 단위로 직접 비교)</span></div>
+  <div style="overflow-x:auto">
+  <div class="msize" style="margin-bottom:6px">▼ ① 서버 사전변환·임포트 <b>(초 · 낮을수록 좋음 · 굵게=행 최우수)</b></div>
+  <table style="min-width:900px;table-layout:fixed;margin-bottom:16px">
+    <colgroup><col style="width:150px"><col style="width:70px"><col><col><col><col><col></colgroup>
+    <thead><tr><th>모델</th><th>IFC</th><th>ThatOpen<br>Fragments</th><th>ThatOpen<br>web-ifc</th><th>xeokit</th><th>xeokit+</th><th>Speckle</th></tr></thead>
+    <tbody>
+      <tr><td class="mname">용담본댐</td><td class="msize">65.6MB</td><td><b>14s</b></td><td class="msize">없음</td><td>100s</td><td class="msize">＝xeokit</td><td>25s</td></tr>
+      <tr><td class="mname">충주본댐</td><td class="msize">161.8MB</td><td><b>12.7s</b></td><td class="msize">없음</td><td>266s</td><td class="msize">＝xeokit</td><td>69s</td></tr>
+      <tr><td class="mname">운문댐-보조여수로</td><td class="msize">361.4MB</td><td><b>15.4s</b></td><td class="msize">없음</td><td>583s</td><td class="msize">＝xeokit</td><td>164s</td></tr>
+      <tr><td class="mname">용담제1수력</td><td class="msize">409.6MB</td><td><b>23s</b></td><td class="msize">없음</td><td>466s</td><td class="msize">＝xeokit</td><td class="msize">미측정</td></tr>
+      <tr><td class="mname">충주댐-제1발전소</td><td class="msize">499.5MB</td><td><b>35s</b></td><td class="msize">없음</td><td>488s</td><td class="msize">＝xeokit</td><td>191s</td></tr>
+    </tbody>
+  </table>
+
+  <div class="msize" style="margin-bottom:6px">▼ ② 클라이언트 전송량 <b>(MB · 낮을수록 좋음 · 굵게=행 최우수)</b> <span class="msize">— Fragments=.frag · web-ifc=원본IFC · xeokit(+)=.xkt · Speckle=객체</span></div>
+  <table style="min-width:900px;table-layout:fixed;margin-bottom:16px">
+    <colgroup><col style="width:150px"><col style="width:70px"><col><col><col><col><col></colgroup>
+    <thead><tr><th>모델</th><th>IFC</th><th>ThatOpen<br>Fragments</th><th>ThatOpen<br>web-ifc</th><th>xeokit</th><th>xeokit+</th><th>Speckle</th></tr></thead>
+    <tbody>
+      <tr><td class="mname">용담본댐</td><td class="msize">65.6MB</td><td><b>4.0</b></td><td>65.6</td><td>14.6</td><td class="msize">＝xeokit</td><td>14.9</td></tr>
+      <tr><td class="mname">충주본댐</td><td class="msize">161.8MB</td><td><b>10.4</b></td><td>161.8</td><td>26.4</td><td class="msize">＝xeokit</td><td>42.8</td></tr>
+      <tr><td class="mname">운문댐-보조여수로</td><td class="msize">361.4MB</td><td><b>6.5</b></td><td>361.4</td><td>46.5</td><td class="msize">＝xeokit</td><td>86.7</td></tr>
+      <tr><td class="mname">용담제1수력</td><td class="msize">409.6MB</td><td><b>26.7</b></td><td>409.6</td><td>45.4</td><td class="msize">＝xeokit</td><td>103.4</td></tr>
+      <tr><td class="mname">충주댐-제1발전소</td><td class="msize">499.5MB</td><td><b>33.1</b></td><td>499.5</td><td>71.2</td><td class="msize">＝xeokit</td><td>97.4</td></tr>
+    </tbody>
+  </table>
+
+  <div class="msize" style="margin-bottom:6px">▼ ③ 클라이언트 로드·TTI <b>(초 · 낮을수록 좋음 · 굵게=행 최우수)</b> <span class="msize">— Speckle=정식 렌더 TTI(하단 주석) · xeokit+=리치 UI 포함 로드(실측)</span></div>
+  <table style="min-width:900px;table-layout:fixed">
+    <colgroup><col style="width:150px"><col style="width:70px"><col><col><col><col><col></colgroup>
+    <thead><tr><th>모델</th><th>IFC</th><th>ThatOpen<br>Fragments</th><th>ThatOpen<br>web-ifc</th><th>xeokit</th><th>xeokit+</th><th>Speckle</th></tr></thead>
+    <tbody>
+      <tr><td class="mname">용담본댐</td><td class="msize">65.6MB</td><td>0.76s</td><td>15.0s</td><td><b>0.47s</b></td><td>0.62s</td><td>13.7s</td></tr>
+      <tr><td class="mname">충주본댐</td><td class="msize">161.8MB</td><td>1.44s</td><td>15.4s</td><td><b>0.66s</b></td><td>0.76s</td><td>50.3s</td></tr>
+      <tr><td class="mname">운문댐-보조여수로</td><td class="msize">361.4MB</td><td>1.06s</td><td>19.4s</td><td><b>0.87s</b></td><td>1.00s</td><td>80.7s</td></tr>
+      <tr><td class="mname">용담제1수력</td><td class="msize">409.6MB</td><td>3.94s</td><td>30.9s</td><td><b>1.01s</b></td><td>1.04s</td><td>101.4s</td></tr>
+      <tr><td class="mname">충주댐-제1발전소</td><td class="msize">499.5MB</td><td>2.19s</td><td>42.0s</td><td>1.58s</td><td><b>1.55s</b></td><td>162.3s</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div style="color:var(--sub);font-size:11.5px;line-height:1.8;margin-top:10px">
+    <b>③ Speckle 정식 렌더 TTI</b>: 뷰어 로딩 진행표시가 사라질 때까지 실측(객체 스트리밍+씬 빌드 완료). 참고로 객체 <b>다운로드만</b>은 훨씬 짧음(2.6~17.2s) — 나머지는 브라우저 씬 빌드 비용. <b>모든 뷰어 동일 헤드리스 환경(SwiftShader, GPU 미사용)</b>에서 측정 → 상대비교 공정하나, 객체수 많은 Speckle이 소프트웨어 렌더서 특히 크게 나옴(실제 GPU선 더 빠름).<br>
+    <b>▪ ① 서버변환</b>: <b>ThatOpen Fragments가 최속</b>(12~35s). Speckle(25~191s) 중간, <b>xeokit이 최장</b>(100~583s, 에지계산). web-ifc는 서버 단계 없음(원본직접).<br>
+    <b>▪ ② 전송량</b>: <b>ThatOpen Fragments .frag 최소</b>(4~33MB). xeokit .xkt·Speckle 객체는 수십MB~100MB. web-ifc는 원본 IFC 전체(65~500MB)를 그대로 전송.<br>
+    <b>▪ ③ 클라로드</b>: <b>xeokit이 최속</b>(0.5~1.6s). ThatOpen Fragments도 빠름(0.76~3.9s). <b>Speckle은 정식 렌더 TTI 13.7~162s</b>(객체수 비례·씬빌드 지배적, 소프트웨어 렌더). <b>web-ifc는 15~42s + heap 최대 2.9GB(실사용 한계)</b>.<br>
+    <b>▪ xeokit+</b>: xeokit에 Speckle 유사 UI(클릭→속성·트리·단면·측정)를 붙인 실험. <b>.xkt·메타데이터를 공유</b>하므로 ①②는 xeokit과 동일, ③ 로드도 <b>xeokit과 거의 같음</b>(리치 UI 오버헤드 무시할 수준) → 서버 없이 정적 파일만으로 Speckle급 속성조회 가능(협업·버전은 제외).<br>
+    <b>▪ 결론</b>: 균형 최고 <b>ThatOpen Fragments</b>(변환 빠름+최소 전송+빠른 로드). 순수 렌더/로드 <b>xeokit</b>(변환만 느림). <b>ThatOpen web-ifc</b>=원본직접, 소·중형 프로토타입용. <b>Speckle</b>=뷰어 아닌 데이터플랫폼(버전·협업·서버 스트리밍).
+  </div>
+</div>
+
+<div style="margin-top:22px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:12px">
+  <div style="font-weight:800;font-size:15px;margin-bottom:10px">📖 뷰어별 로딩 · 파싱 방식</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+
+    <div style="background:#1c232c;border:1px solid #33475c;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:var(--pri);font-size:13.5px;margin-bottom:6px">① ThatOpen Fragments <span class="msize">사전변환</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>서버(1회)</b>: web-ifc(WASM)가 IFC STEP 파싱 → BREP를 메시로 테셀레이션 → <code>IfcImporter</code>가 <b>.frag(flatbuffers)</b>로 변환. 동일 형상 인스턴싱 병합 + 좌표 압축 → 원본比 <b>15~55×↓</b>.<br>
+        <b>클라</b>: <code>FragmentsModels</code> 워커가 .frag 스트리밍 → <b>역직렬화만</b> → three.js InstancedMesh로 GPU. IFC 파싱 없음 → 가볍고 빠름, 시야기반 점진 로드.<br>
+        <span class="msize">➜ 파싱=서버 1회 / 클라=바이너리 언팩</span>
+      </div>
+    </div>
+
+    <div style="background:#2e2320;border:1px solid #5c3a34;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:#ffb3a7;font-size:13.5px;margin-bottom:6px">② ThatOpen web-ifc <span class="msize">원본직접</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>서버</b>: 없음 — 원본 <code>.ifc</code>를 그대로 전송.<br>
+        <b>클라</b>: web-ifc(WASM)가 <b>브라우저에서 IFC 전체를 파싱</b> → BREP→메시 테셀레이션 → three.js. 파싱+테셀레이션+원본 전체를 메모리에 → <b>CPU·메모리 부담 큼</b>(500MB서 heap ~2.9GB, TTI 42s).<br>
+        <span class="msize">➜ 파싱=클라 매번 / 서버 불필요하나 대용량 한계</span>
+      </div>
+    </div>
+
+    <div style="background:#241f2e;border:1px solid #4a3d5c;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:#c9b6ff;font-size:13.5px;margin-bottom:6px">③ xeokit <span class="msize">XKT</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>서버(1회)</b>: <code>convert2xkt</code>가 (web-ifc로) IFC 파싱 → 지오메트리 추출 + <b>에지(윤곽) 계산</b> + 양자화 압축 → <b>.xkt</b>. 에지계산 때문에 <b>변환 최장</b>(100~583s).<br>
+        <b>클라</b>: <code>XKTLoaderPlugin</code>이 .xkt 역직렬화 → 양자화 해제 → WebGL. 대용량 최적화(인스턴싱·SAO) → <b>클라 로드 최속·안정</b>.<br>
+        <span class="msize">➜ 파싱=서버 1회(오래) / 클라=압축해제(빠름)</span>
+      </div>
+    </div>
+
+    <div style="background:#201c2b;border:1px solid #5a4a7a;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:#c4a7ff;font-size:13.5px;margin-bottom:6px">④ Speckle <span class="msize">서버 플랫폼</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>서버(상시)</b>: <code>ifcopenshell</code>(Python)이 IFC 파싱 → <b>객체 그래프</b>로 분해(요소=객체, 형상=Mesh, 정점=DataChunk) → Postgres/객체스토어+MinIO 저장, 버전 커밋. 무겁고 김(500MB=200s, 피크~17GB).<br>
+        <b>클라</b>: <code>@speckle/viewer</code> objectloader 워커가 루트→자식 객체 <b>점진 스트리밍</b>(수만~38만) → 각 Mesh를 three.js 빌드 → GPU. <b>객체 수 비례로 무거움</b>.<br>
+        <span class="msize">➜ 파싱=서버 1회(IFC→객체그래프) / 클라=다운로드+씬빌드. 데이터가 "파일"이 아닌 "쿼리 가능한 객체그래프" → 버전·협업 강점</span>
+      </div>
+    </div>
+
+  </div>
+  <div style="overflow-x:auto;margin-top:12px">
+  <table style="min-width:600px">
+    <thead><tr><th>뷰어</th><th>파싱 위치</th><th>클라가 받는 것</th><th>클라 작업</th></tr></thead>
+    <tbody>
+      <tr><td class="mname" style="color:var(--pri)">ThatOpen Fragments</td><td>서버 1회</td><td>.frag 바이너리</td><td>역직렬화(가벼움)</td></tr>
+      <tr><td class="mname" style="color:#ffb3a7">ThatOpen web-ifc</td><td><b>클라 매번</b></td><td>원본 IFC</td><td><b>파싱+테셀레이션(무거움)</b></td></tr>
+      <tr><td class="mname" style="color:#c9b6ff">xeokit</td><td>서버 1회</td><td>.xkt 바이너리</td><td>압축해제(가벼움)</td></tr>
+      <tr><td class="mname" style="color:#c4a7ff">Speckle</td><td>서버 1회</td><td>객체 그래프</td><td>스트리밍+씬빌드(객체수 비례)</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div style="margin-top:22px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:12px">
+  <div style="font-weight:800;font-size:15px;margin-bottom:4px">📦 산출물 포맷 구조 <span style="font-weight:600;color:var(--sub);font-size:12px">(실제 파일 헥스 덤프로 검증)</span></div>
+  <div class="msize" style="margin-bottom:10px">클라이언트가 받는 데이터의 실제 바이너리/직렬화 구조. 셋 다 "지오메트리+객체" 표현이지만 컨테이너·압축·접근 방식이 다름.</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
+
+    <div style="background:#1c232c;border:1px solid #33475c;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:var(--pri);font-size:13.5px;margin-bottom:6px">.frag <span class="msize">ThatOpen Fragments</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>형식</b>: <b>zlib 압축된 FlatBuffers</b> 바이너리.<br>
+        <b>실측</b>: 헤더 <code>78 9c</code>(zlib) → 해제하면 FlatBuffers(루트오프셋 <code>0x28</code>+vtable 패턴, 모델 GUID 포함). 4.0MB→11.2MB(2.7×).<br>
+        <b>내부</b>: <b>프래그먼트</b>(동일 형상 그룹) 단위 — 지오메트리(정점/인덱스) + <b>인스턴스 변환행렬 배열</b> + itemID(IFC expressID 매핑) + 재질.<br>
+        <span class="msize">➜ 스키마 기반이라 필드 오프셋으로 즉시 접근, 워커에서 거의 zero-copy 역직렬화 → 로드 빠름.</span>
+      </div>
+    </div>
+
+    <div style="background:#241f2e;border:1px solid #4a3d5c;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:#c9b6ff;font-size:13.5px;margin-bottom:6px">.xkt <span class="msize">xeokit</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>형식</b>: <b>커스텀 바이너리</b> — <code>uint32 헤더 테이블</code> + deflate된 배열 다발.<br>
+        <b>실측</b>: 첫 uint32 = <b>12</b>(배열 개수) + 오프셋 테이블 → 이후 각 배열(pako deflate). 15.3MB.<br>
+        <b>내부</b>: <b>양자화 정점</b>(uint16+디코드행렬), <b>oct-encoded 법선</b>(int8), 인덱스, <b>에지 인덱스</b>, 지오메트리 재사용 테이블, 오브젝트/엔티티 메타 테이블.<br>
+        <span class="msize">➜ 양자화+oct-encoding+재사용으로 초경량·GPU 친화 → 대용량 렌더/로드 최적.</span>
+      </div>
+    </div>
+
+    <div style="background:#201c2b;border:1px solid #5a4a7a;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:#c4a7ff;font-size:13.5px;margin-bottom:6px">Speckle 객체그래프 <span class="msize">확장자 없음</span></div>
+      <div style="font-size:12px;line-height:1.7;color:var(--ink)">
+        <b>형식</b>: <b>content-addressed JSON 객체 그래프</b>(gzip 스트리밍). 파일 아님.<br>
+        <b>내부</b>: 객체마다 해시 <code>id</code> + <code>speckle_type</code>, 참조 <code>{referencedId,"reference"}</code>, <code>__closure</code>(자식 전체 ID). 지오메트리는 <b>DataChunk</b>(정점 숫자배열을 청크로 분할).<br>
+        <span class="msize">➜ 파일이 아닌 쿼리 가능한 객체DB → 버전·협업·부분업데이트. 대신 객체 수만큼 로드 부담(수만~38만).</span>
+      </div>
+    </div>
+
+  </div>
+  <div style="overflow-x:auto;margin-top:12px">
+  <table style="min-width:640px;table-layout:fixed">
+    <colgroup><col style="width:130px"><col><col><col><col></colgroup>
+    <thead><tr><th>포맷</th><th>컨테이너</th><th>압축</th><th>지오메트리 표현</th><th>접근 단위</th></tr></thead>
+    <tbody>
+      <tr><td class="mname" style="color:var(--pri)">.frag</td><td>FlatBuffers</td><td>zlib</td><td>인스턴싱 메시+변환행렬</td><td>스키마 필드</td></tr>
+      <tr><td class="mname" style="color:#c9b6ff">.xkt</td><td>커스텀 바이너리</td><td>deflate(pako)</td><td>양자화 정점+oct 법선+재사용</td><td>배열 인덱스</td></tr>
+      <tr><td class="mname" style="color:#c4a7ff">Speckle</td><td>JSON 객체그래프</td><td>gzip 전송</td><td>Mesh + DataChunk(청크 배열)</td><td>객체 해시</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="msize" style="margin-top:8px;line-height:1.7">
+    ➜ <b>바이너리(.frag·.xkt)</b>는 1개 파일을 언팩만 하면 끝이라 클라 로드가 빠름. <b>Speckle</b>은 수만 객체를 개별 JSON으로 받아 씬을 빌드 → 무겁지만 데이터가 쿼리·버전 가능. (③표 TTI 차이의 근본 원인)
+  </div>
+</div>
+
+<div style="margin-top:22px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:12px">
+  <div style="font-weight:800;font-size:15px;margin-bottom:4px">⚖️ 오픈소스 라이선스 <span style="font-weight:600;color:var(--sub);font-size:12px">(설치 패키지 license 필드 실측)</span></div>
+  <div class="msize" style="margin-bottom:10px">실무 도입 시 <b>xeokit의 AGPL-3.0</b>이 가장 중요한 변수입니다.</div>
+  <div style="overflow-x:auto">
+  <table style="min-width:720px;table-layout:fixed">
+    <colgroup><col style="width:180px"><col style="width:130px"><col style="width:120px"><col></colgroup>
+    <thead><tr><th>뷰어 / 엔진</th><th>라이선스</th><th>상업·폐쇄소스</th><th>비고</th></tr></thead>
+    <tbody>
+      <tr><td class="mname" style="color:var(--pri)">ThatOpen (Fragments)</td><td>MIT</td><td style="color:var(--ok);font-weight:700">✅ 자유</td><td class="msize">파서 <b>web-ifc는 MPL-2.0</b>(파일단위 약한 카피레프트, 사용 자유)</td></tr>
+      <tr><td class="mname" style="color:#c9b6ff">xeokit (sdk·convert)</td><td style="color:#ff8a80;font-weight:800">AGPL-3.0</td><td style="color:#ff8a80;font-weight:700">⚠️ 상용 라이선스 필요</td><td class="msize"><b>네트워크 서비스만 해도 전체 소스공개 의무</b>. 폐쇄/상용은 <b>xeokit 상용 라이선스 구매</b>(dual-license)</td></tr>
+      <tr><td class="mname" style="color:#c4a7ff">Speckle</td><td>Apache-2.0</td><td style="color:var(--ok);font-weight:700">✅ 자유</td><td class="msize">뷰어·서버 대부분 Apache-2.0. 일부 EE 모듈(<code>workspaces/</code>·<code>gatekeeper/</code>)만 Enterprise</td></tr>
+      <tr><td class="mname">iTwin.js <span class="msize">(참고·미벤치)</span></td><td>Apache-2.0</td><td style="color:var(--ok);font-weight:700">✅ 자유</td><td class="msize">라이브러리는 자유, 단 Bentley iTwin 플랫폼 계정·연동 별도</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="msize" style="margin-top:10px;line-height:1.8">
+    <b>▪ AGPL-3.0 (xeokit)</b> — 오픈소스 중 가장 강한 카피레프트. <code>.xkt</code>를 웹서비스로 <b>제공만 해도</b> 파생 저작물(내 프론트 포함) 전체 소스 공개 의무 발생 → 정부/상용 폐쇄배포엔 <b>xeokit 상용 라이선스 필수</b>. 앞서 만든 <b>xeokit+도 동일 적용</b>.<br>
+    <b>▪ MIT / MPL-2.0 / Apache-2.0</b> (ThatOpen·Speckle·iTwin) — 저작권·라이선스 고지만 유지하면 <b>상업·폐쇄소스 이용 자유</b>. MPL은 수정한 MPL 파일만 공개하면 됨(파일단위).<br>
+    <b>▪ 결론</b>: 순수 성능은 xeokit이 강하나 <b>AGPL 리스크</b>로 폐쇄배포엔 부담 → <b>ThatOpen(MIT/MPL)</b>이 라이선스·성능 균형 최적. <b>Speckle(Apache)</b>은 협업·데이터 플랫폼으로 자유.
+  </div>
+</div>
+
+<div class="note">
+  ※ <b>Speckle 앱</b>: <a id="spk-app-link" href="http://localhost:8081/" target="_blank" style="color:var(--pri)">http://…:8081</a> (모델별 뷰어 열기는 위 표 Speckle 열). <span id="spk-status"><span class="dot rdy"></span>스택 실행 중</span><br>
+  ※ <b>Speckle 500MB 임포트 메모리</b>: 파싱 피크 ~17GB. WSL 15GB→OOM, 26GB→호스트 고갈로 WSL 튕김. <b>WSL 20GB+swap 32GB(호스트에 12GB 확보)</b>로 500MB까지 완주.<br>
+  ※ 서버: ThatOpen <code>:8090</code> · xeokit <code>:8092</code> · Speckle 앱 <code>:8081</code>(API <code>:3000</code>). xeokit 열은 변환 완료 시 자동 활성화.<br>
+  ※ ThatOpen web-ifc(원본직접)는 대용량일수록 파싱이 오래 걸립니다(500MB≈42초, heap≈2.9GB).<br>
+  ※ Speckle 5개 모델은 이미 임포트 완료 — 클릭 시 열리나, 객체 스트리밍+씬빌드로 로드에 시간이 걸립니다(위 ③표 정식 TTI 참고).
+</div>
+<script>
+const H=location.hostname;  // 접속한 호스트(localhost 또는 22.0.0.109 등)로 자동 해석 → LAN 공유 대응
+const T="http://"+H+":8090", X="http://"+H+":8092";
+{ const a=document.getElementById("spk-app-link"); if(a) a.href="http://"+H+":8081/"; }
+const MODELS=[
+  {n:"용담본댐", mb:"65.6MB"},
+  {n:"충주본댐", mb:"161.8MB"},
+  {n:"운문댐-보조여수로", mb:"361.4MB"},
+  {n:"용담제1수력", mb:"409.6MB"},
+  {n:"충주댐-제1발전소", mb:"499.5MB"},
+  // 2GB급 한계 테스트용 병합 모델. 기존 5종 대비 4.5배 → 변환·로딩 한계 확인이 목적.
+  {n:"kac-merged-2gb", mb:"2,238.8MB", stress:true},
+  // 충주 7개 공종 병합(IFC2X3 정합·단일패스). frag/fragx/xkt 3종 정상 변환 검증본.
+  {n:"충주-merged", mb:"1,280MB", stress:true},
+  // 대형 "단일 프로젝트" 대조군: 제1발전소(499MB) 3배 합성. IfcProject/Context/Units 각 1개 → 좌표 혼선無.
+  // 충주-merged(7프로젝트) 대비 대조 → 단일 모델은 대용량이어도 외곽선 정렬됨을 검증.
+  {n:"제1발전소-x3", mb:"1,554.6MB", stress:true},
+];
+// xeokit+ 실험 뷰어 버튼
+{ const box=document.getElementById("xplus-btns");
+  if(box) box.innerHTML = MODELS.map(m=>
+    `<a class="btn x" target="_blank" href="${X}/viewerXplus.html?model=${encodeURIComponent(m.n)}">🧪 ${m.n}</a>`).join(""); }
+{ const box=document.getElementById("bplus-btns");
+  if(box) box.innerHTML = MODELS.map(m=>
+    `<a class="btn" target="_blank" href="${T}/viewerBplus.html?model=${encodeURIComponent(m.n)}">🟦 ${m.n}</a>`).join(""); }
+// ── ThatOpen+ 멀티로드 picker: 체크한 모델들을 ?model=A,B 로 함께 열기 ──
+{ const pbox=document.getElementById("multi-picks"), btn=document.getElementById("multi-open"), hint=document.getElementById("multi-hint");
+  if(pbox && btn){
+    pbox.innerHTML = MODELS.map((m,i)=>
+      `<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:var(--sub)">`
+      +`<input type="checkbox" class="mchk" data-i="${i}"> ${m.n}</label>`).join("");
+    const sync=()=>{
+      const sel=[...pbox.querySelectorAll(".mchk:checked")].map(c=>MODELS[+c.dataset.i].n);
+      const ok=sel.length>=2;
+      btn.style.opacity=ok?"1":".5"; btn.style.pointerEvents=ok?"auto":"none";
+      hint.textContent = ok ? `${sel.length}개 선택 — ${sel.join("  +  ")}` : "모델을 2개 이상 선택하세요";
+      btn._sel=sel;
+    };
+    pbox.addEventListener("change", sync); sync();
+    btn.onclick=()=>{ const sel=btn._sel||[]; if(sel.length>=2)
+      window.open(`${T}/viewerBplus.html?model=${encodeURIComponent(sel.join(","))}`,"_blank"); };
+  } }
+
+const rows=document.getElementById("rows");
+for(const m of MODELS){
+  const e=encodeURIComponent(m.n);
+  const tr=document.createElement("tr");
+  if(m.stress) tr.className="stress";
+  tr.innerHTML=`<td><div class="mname">${m.n}${m.stress?' <span class="tag">한계 테스트</span>':''}</div><div class="msize">IFC ${m.mb}</div></td>
+    <td id="b-${e}">…</td><td id="a-${e}">…</td>
+    <td id="x-${e}">…</td><td id="xp-${e}">…</td>
+    <td id="bp-${e}">…</td><td id="s-${e}">…</td>`;
+  rows.appendChild(tr);
+}
+
+// ── 각 뷰어 셀은 "변환 산출물이 실제로 서빙되는지"를 HEAD로 확인해 그린다 ──
+//    변환이 끝나는 즉시 버튼이 살아나므로, 새로고침 없이 진행 상황이 그대로 보인다.
+const WAIT =`<span class="na"><span class="dot cvt"></span>변환 중…</span>`;
+const NOSRV=`<span class="na">서버 미기동</span>`;
+async function has(url){
+  try{ const r=await fetch(url,{method:"HEAD",cache:"no-store"}); return r.ok; }
+  catch{ return null; }          // null = 서버 자체에 닿지 못함(미기동)
+}
+function put(id, ok, html){
+  const c=document.getElementById(id); if(!c) return;
+  c.innerHTML = ok===null ? NOSRV : ok ? html : WAIT;
+}
+// 파일 크기(byte) 조회 — fragx는 원본크기(X-Uncompressed-Length), gz/br은 압축파일 실크기(content-length)
+async function fsize(url, uncompressed){
+  try{ const r=await fetch(url,{method:"HEAD",cache:"no-store"}); if(!r.ok) return null;
+    return +((uncompressed && r.headers.get("x-uncompressed-length")) || r.headers.get("content-length") || 0);
+  }catch{ return null; }
+}
+const mb=(n)=> n==null||!n ? "" : (n/1048576).toFixed(n>=104857600?0:1)+"MB";
+async function refreshFiles(){
+  for(const m of MODELS){
+    const e=encodeURIComponent(m.n);
+    const [frag,fragx,ifc,xkt]=await Promise.all([
+      has(`${T}/data/${e}.frag`), has(`${T}/data/${e}.fragx`),
+      has(`${T}/model/${e}.ifc`), has(`${X}/data/${e}.xkt`),
+    ]);
+    put(`b-${e}`,  frag,  `<a class="btn"   target="_blank" href="${T}/viewerB.html?model=${e}"><span class="dot rdy"></span>▶ 열기</a>`);
+    put(`a-${e}`,  ifc,   `<a class="btn a" target="_blank" href="${T}/viewerA.html?model=${e}"><span class="dot rdy"></span>▶ 열기</a>`);
+    if(fragx){
+      const [sX,sG,sB,sFr,sFg,sFb]=await Promise.all([
+        fsize(`${T}/data/${e}.fragx`, true), fsize(`${T}/data/${e}.fragx.gz`, false), fsize(`${T}/data/${e}.fragx.br`, false),
+        fsize(`${T}/data/${e}.frag`, true),  fsize(`${T}/data/${e}.frag.gz`, false),  fsize(`${T}/data/${e}.frag.br`, false) ]);
+      const sz=(v)=> v? `<span class="dlsz">${mb(v)}</span>` : "";
+      // 외곽선 있음(.fragx)
+      let html=`<a class="btn" target="_blank" href="${T}/viewerBplus.html?model=${e}"><span class="dot rdy"></span>🟦 열기 <span class="vtag">외곽선</span></a>`
+        + `<div class="dlrow">`
+        +   `<a class="dl" target="_blank" href="${T}/data/${e}.fragx" title="원본(서버가 br/gz 자동협상)">fragx${sz(sX)}</a>`
+        +   `<a class="dl" target="_blank" href="${T}/data/${e}.fragx.gz" title="gzip 압축본">gz${sz(sG)}</a>`
+        +   `<a class="dl" target="_blank" href="${T}/data/${e}.fragx.br" title="brotli(q11) 압축본">br${sz(sB)}</a>`
+        + `</div>`;
+      // 외곽선 없음(순정 .frag) — frag가 있을 때만
+      if(frag) html += `<a class="btn" target="_blank" style="margin-top:6px" href="${T}/viewerBplus.html?model=${e}&fmt=frag"><span class="dot rdy"></span>🟦 열기 <span class="vtag off">외곽선 없음</span></a>`
+        + `<div class="dlrow">`
+        +   `<a class="dl" target="_blank" href="${T}/data/${e}.frag" title="순정(외곽선 없음)">frag${sz(sFr)}</a>`
+        +   `<a class="dl" target="_blank" href="${T}/data/${e}.frag.gz" title="gzip 압축본">gz${sz(sFg)}</a>`
+        +   `<a class="dl" target="_blank" href="${T}/data/${e}.frag.br" title="brotli 압축본">br${sz(sFb)}</a>`
+        + `</div>`;
+      put(`bp-${e}`, true, html);
+    } else { put(`bp-${e}`, fragx, ""); }
+    put(`x-${e}`,  xkt,   `<a class="btn x" target="_blank" href="${X}/viewerX.html?model=${e}"><span class="dot rdy"></span>▶ 열기</a>`);
+    put(`xp-${e}`, xkt,   `<a class="btn x" target="_blank" href="${X}/viewerXplus.html?model=${e}"><span class="dot rdy"></span>🧪 열기</a>`);
+  }
+}
+refreshFiles(); setInterval(refreshFiles, 15000);
+
+// ── Speckle: 프로젝트 모델 목록을 API에서 읽어 자동 렌더 ──
+const SPK_API="http://"+location.hostname+":3000", SPK_APP="http://"+location.hostname+":8081", SPK_PID="5afef659a1";
+const SPK_ORDER=["용담본댐","충주본댐","운문댐-보조여수로","용담제1수력","충주댐-제1발전소"];
+async function refreshSpeckle(){
+  try{
+    const r=await fetch(`${SPK_API}/graphql`,{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({query:`{ project(id:"${SPK_PID}"){ models(limit:50){ items{ id name versions(limit:1){ totalCount } } } } }`})});
+    const j=await r.json();
+    const items=j?.data?.project?.models?.items||[];
+    const map={}; for(const m of items) map[m.name]={id:m.id, ver:m.versions.totalCount};
+    for(const mo of MODELS){
+      const e=encodeURIComponent(mo.n); const cell=document.getElementById("s-"+e);
+      if(!cell) continue;
+      const m=map[mo.n];
+      if(m && m.ver>0)
+        cell.innerHTML=`<a class="btn x" target="_blank" href="${SPK_APP}/projects/${SPK_PID}/models/${m.id}"><span class="dot rdy"></span>▶ 열기</a>`;
+      else if(m)
+        cell.innerHTML=`<span class="na"><span class="dot cvt"></span>임포트 중…</span>`;
+      else
+        cell.innerHTML=`<span class="na">대기</span>`;
+    }
+  }catch(e){
+    for(const mo of MODELS){ const c=document.getElementById("s-"+encodeURIComponent(mo.n)); if(c) c.innerHTML=`<span class="na">API 없음</span>`; }
+  }
+}
+refreshSpeckle(); setInterval(refreshSpeckle, 10000);
+</script></body></html>

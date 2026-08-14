@@ -1,0 +1,450 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ThatOpen+ (Speckle bim_server_v3 UI · MIT)</title>
+<style>
+  :root{
+    --bg:#0c1016; --foundation:#151b23; --foundation-2:#1d2530; --foundation-focus:#28323f;
+    --outline:#2a333f; --outline-2:#1f2731; --outline-3:#37424f;
+    --foreground:#eaeef4; --foreground-2:#9aa6b4; --foreground-3:#6b7684;
+    --highlight:#212a36; --primary:#5b8cff; --primary-focus:#4a7bf5; --primary-ink:#08101f;
+    --radius:12px; --radius-sm:9px; --shadow:0 8px 28px -10px rgba(0,0,0,.62), 0 2px 8px -3px rgba(0,0,0,.45);
+  }
+  /* 라이트 모드 팔레트 (data-theme="light") */
+  :root[data-theme="light"]{
+    --bg:#eceff4; --foundation:#ffffff; --foundation-2:#f5f7fb; --foundation-focus:#eaeef5;
+    --outline:#e1e6ee; --outline-2:#eef1f6; --outline-3:#cdd5e1;
+    --foreground:#18212e; --foreground-2:#586171; --foreground-3:#949dac;
+    --highlight:#eaf0f9; --primary:#3f76ef; --primary-focus:#2f63dd; --primary-ink:#ffffff;
+    --shadow:0 10px 28px -14px rgba(26,38,64,.24), 0 2px 6px -2px rgba(26,38,64,.10);
+  }
+  /* ── 반응형 스케일 토큰 ──────────────────────────────────────────
+     화면 크기에 따라 연속적으로 변하는 UI 기준값. 브레이크포인트마다 px를
+     다시 지정하지 않고 이 토큰만으로 모든 요소의 비율이 함께 움직인다.
+     vmin 기준이라 세로가 좁든 가로가 좁든 동일하게 축소된다. */
+  :root{
+    --gap:     clamp(8px,    1.15vmin, 14px);          /* 화면 가장자리 여백 */
+    --ico:     clamp(32px,   7.2vmin,  38px);          /* 아이콘 버튼 한 변 */
+    --ico-sv:  clamp(16px,   3.6vmin,  19px);          /* 아이콘 svg */
+    --cube:    clamp(58px,  17vmin,   104px);          /* ViewCube */
+    --bar-w:   calc(var(--ico) + var(--gap) + 2px);    /* 좌측 툴바 전체 폭(패딩+테두리 포함) */
+    --panel-w: clamp(240px, 26vw,     300px);          /* 좌측 슬라이드 패널 */
+    --sec-w:   clamp(240px, 25vw,     284px);          /* 측정·단면 패널 */
+    --sb-pref: clamp(300px, 32vw,     400px);          /* 우측 선택 사이드바 */
+    --fs-xs:   clamp(9.5px,  1.9vmin, 11px);
+    --fs-sm:   clamp(10.5px, 2.1vmin, 11.5px);
+    --fs-md:   clamp(11px,   2.3vmin, 12.5px);
+    --fs-lg:   clamp(12px,   2.6vmin, 13.5px);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--foreground);font-family:Pretendard,system-ui,sans-serif;overflow:hidden}
+  #cvwrap{position:absolute;inset:0} #cvwrap canvas{display:block}
+  /* 로딩 오버레이 (xeokit식) */
+  #loading{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+           background:var(--bg);transition:opacity .35s ease}
+  #loading.hidden{opacity:0;pointer-events:none}
+  #loading.error .ldspin{animation:none;border-color:var(--outline-3);border-top-color:#e5484d}
+  .ldbox{display:flex;flex-direction:column;align-items:center;gap:14px;min-width:220px}
+  .ldspin{width:46px;height:46px;border-radius:50%;border:3.5px solid var(--outline-3);
+          border-top-color:var(--primary);animation:ldrot .85s linear infinite}
+  @keyframes ldrot{to{transform:rotate(360deg)}}
+  .ldtitle{font-size:14px;font-weight:600;color:var(--foreground)}
+  .ldsub{font-size:12px;color:var(--foreground-2);min-height:15px;text-align:center}
+  .ldbar{width:220px;height:4px;border-radius:999px;background:var(--outline-2);overflow:hidden}
+  .ldbarfill{height:100%;width:0%;background:var(--primary);border-radius:999px;transition:width .3s ease}
+  /* ViewCube(내비게이션 큐브): 우상단 코너, 면 클릭으로 시점 이동 */
+  #viewcube{position:absolute;top:var(--gap);right:calc(var(--gap) + var(--sb-w,0px));width:var(--cube);height:var(--cube);z-index:12;cursor:pointer;transition:right .15s ease;
+            filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))}
+  :root[data-theme="light"] #viewcube{filter:drop-shadow(0 5px 14px rgba(26,38,64,.20))}
+  :root.no-cube #viewcube{display:none}   /* 패널·사이드바가 차지해 큐브 자리가 없을 때 */
+  #viewcube canvas{display:block;width:100%;height:100%}
+
+  /* Speckle simple-scrollbar 스타일 — 얇고 둥근 미니멀 스크롤바 */
+  *{scrollbar-width:thin;scrollbar-color:var(--outline-3) transparent}
+  *::-webkit-scrollbar{width:7px;height:7px}
+  *::-webkit-scrollbar-track{background:transparent}
+  *::-webkit-scrollbar-thumb{background:var(--outline-3);border-radius:15px;border:2px solid transparent;background-clip:padding-box;min-height:28px}
+  *::-webkit-scrollbar-thumb:hover{background:var(--foreground-3)}
+  *::-webkit-scrollbar-thumb:active{background:var(--foreground-2)}
+  *::-webkit-scrollbar-corner{background:transparent}
+
+  /* 아이콘 버튼 (Speckle ViewerControlsButtonToggle) */
+  .ico{display:inline-flex;align-items:center;justify-content:center;width:var(--ico);height:var(--ico);border-radius:var(--radius-sm);
+       background:transparent;border:none;color:var(--foreground-2);cursor:pointer;transition:background .12s,color .12s;position:relative}
+  .ico:hover{background:var(--highlight);color:var(--foreground)}
+  .ico.on{background:var(--primary);color:var(--primary-ink)}
+  .ico.sm{width:calc(var(--ico)*.79);height:calc(var(--ico)*.79);border-radius:7px}
+  .ico svg{width:var(--ico-sv);height:var(--ico-sv);stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .ico.sm svg{width:calc(var(--ico-sv)*.84);height:calc(var(--ico-sv)*.84)}
+  /* 툴팁 (v-tippy 유사) */
+  .ico[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);
+       white-space:nowrap;background:var(--foundation-2);border:1px solid var(--outline);color:var(--foreground);
+       font-size:11.5px;padding:4px 8px;border-radius:6px;box-shadow:var(--shadow);z-index:40;pointer-events:none}
+
+  /* ── 좌측 세로 컨트롤 툴바 (Controls.vue) ── */
+  #ctrlbar{position:absolute;top:var(--gap);left:var(--gap);z-index:12;display:flex;flex-direction:column;gap:calc(var(--gap)*.5);
+           background:var(--foundation);border:1px solid var(--outline);border-radius:var(--radius);padding:calc(var(--gap)*.5);box-shadow:var(--shadow)}
+  #ctrlbar .csep{height:1px;background:var(--outline-2);margin:2px 4px}
+  /* 뷰 조작 서브그룹 (ViewerControlsButtonGroup) */
+  #ctrlbar .cgroup{display:flex;flex-direction:column;gap:2px;background:var(--foundation-2);border-radius:var(--radius-sm);padding:2px}
+
+  /* ── 좌측 슬라이드 패널 (모델 / 객체탐색) ── */
+  #panel{position:absolute;top:var(--gap);left:calc(var(--gap)*2 + var(--bar-w));z-index:11;
+         width:min(var(--panel-w), calc(100vw - var(--bar-w) - var(--gap)*3));max-height:calc(100dvh - var(--gap)*2);
+         display:flex;flex-direction:column;background:var(--foundation);border:1px solid var(--outline);border-radius:var(--radius);
+         box-shadow:var(--shadow);overflow:hidden;transition:transform .18s ease,opacity .18s ease}
+  #panel.hidden{transform:translateX(-16px);opacity:0;pointer-events:none}
+  #panelHead{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--outline-2);
+             font-size:var(--fs-lg);font-weight:700}
+  #panelHead .x{cursor:pointer;color:var(--foreground-2);display:inline-flex} #panelHead .x:hover{color:var(--foreground)}
+  #panelBody{overflow:auto;padding:8px 10px;font-size:var(--fs-md)}
+  /* 모델 정보 카드 */
+  .minfo{display:flex;flex-direction:column;gap:6px}
+  .minfo .mrow{display:flex;justify-content:space-between;gap:10px;padding:6px 4px;border-bottom:1px solid var(--outline-2)}
+  .minfo .mk{color:var(--foreground-2)} .minfo .mv{font-weight:600;text-align:right;word-break:break-all}
+  .minfo .mtitle{font-size:14px;font-weight:800;padding:2px 4px 6px}
+  .minfo .mtitle b{color:var(--primary)}
+  /* 객체 트리 */
+  /* 객체 탐색 트리 (Speckle Explorer TreeItem) */
+  /* 트리 검색 */
+  #treeSearchWrap{position:relative;display:flex;align-items:center;margin:0 2px 6px}
+  #treeSearchWrap .tsicon{position:absolute;left:9px;width:13px;height:13px;stroke:var(--foreground-3);stroke-width:2;fill:none;stroke-linecap:round;pointer-events:none}
+  #treeSearch{width:100%;padding:7px 26px 7px 27px;font-size:var(--fs-md);font-family:inherit;color:var(--foreground);
+       background:var(--foundation-2);border:1px solid var(--outline-2);border-radius:8px;outline:none}
+  #treeSearch:focus{border-color:var(--primary);background:var(--foundation)}
+  #treeSearch::-webkit-search-cancel-button{display:none}
+  #treeSearchClear{position:absolute;right:8px;color:var(--foreground-3);cursor:pointer;font-size:15px;line-height:1;display:none}
+  #treeSearchClear:hover{color:var(--foreground)}
+  #treeSearchWrap.has #treeSearchClear{display:block}
+  #treeSearchInfo{padding:0 4px 6px;font-size:10.5px;color:var(--foreground-3);min-height:0}
+  #treeSearchInfo.on{min-height:14px}
+  #treeResults .trow .tlabel mark{background:transparent;color:var(--primary);font-weight:700;padding:0}
+  #treeBar{display:flex;gap:6px;padding:0 2px 8px;margin-bottom:4px;border-bottom:1px solid var(--outline-2)}
+  .tbtn{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--foreground-2);background:transparent;border:1px solid var(--outline-3);border-radius:6px;padding:4px 8px;cursor:pointer}
+  .tbtn:hover{color:var(--primary);border-color:var(--primary)}
+  .tbtn svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .trow{display:flex;align-items:center;gap:4px;padding:3px 4px;border-radius:6px;border-left:3px solid transparent;cursor:pointer}
+  .trow:hover{background:var(--highlight)}
+  .trow.sel{border-left-color:var(--primary);background:var(--foundation-2)}
+  .trow.dim .tlabel,.trow.dim .tsub{opacity:.45}
+  .ttog{cursor:pointer;color:var(--foreground-2);width:14px;flex:0 0 auto;text-align:center;font-size:10px}
+  .tlabelwrap{flex:1;min-width:0;overflow:hidden}
+  .tlabel{color:var(--foreground);font-size:var(--fs-md);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .tsub{color:var(--foreground-2);font-size:var(--fs-xs);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .tacts{display:flex;gap:0;flex:0 0 auto;opacity:0;transition:opacity .12s}
+  .trow:hover .tacts{opacity:1} .tact.on{opacity:1}
+  /* 터치 기기(hover 불가): 액션 버튼을 항상 노출 + 터치 타깃 확대 */
+  @media (hover:none){
+    .tacts{opacity:1}
+    .tact{padding:6px}
+    .trow{padding:6px 4px}
+    .tfact{padding:5px}
+  }
+  .tact{display:inline-flex;padding:3px;color:var(--foreground-2);cursor:pointer;border-radius:4px}
+  .tact:hover{color:var(--primary);background:var(--highlight)} .tact.on{color:var(--primary)}
+  .tact svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .tcount{color:var(--foreground-2);font-size:10px;flex:0 0 auto;padding:0 3px}
+  .tmore{display:block;width:calc(100% - 8px);margin:2px 4px 4px;background:transparent;border:none;color:var(--primary);font-size:11px;font-weight:600;padding:5px;cursor:pointer;border-radius:6px}
+  .tmore:hover{background:var(--highlight)}
+
+  /* ── 우측 선택 사이드바 (selection/Sidebar.vue + ViewerSidebar.vue) ── */
+  #sidebar{position:absolute;top:var(--gap);right:var(--gap);bottom:var(--gap);
+           width:var(--sb-pref);min-width:min(300px,90vw);max-width:calc(100vw - var(--gap)*2);display:none;
+           flex-direction:column;z-index:13;background:var(--foundation);border:1px solid var(--outline-2);border-radius:var(--radius);
+           box-shadow:var(--shadow);overflow:hidden}
+  /* 리사이즈 핸들 (좌측 가장자리) */
+  #sbResize{position:absolute;left:0;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:5}
+  #sbResize::after{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:transparent;transition:background .12s}
+  #sbResize:hover::after{background:var(--primary)}
+  /* 헤더: 탭 행 + 닫기 */
+  #sbHead{display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 14px;height:40px;border-bottom:1px solid var(--outline-3)}
+  #sbTabs{display:flex;user-select:none}
+  .tab{position:relative;font-size:var(--fs-lg);font-weight:600;color:var(--foreground-2);cursor:pointer;padding:11px 2px;margin-right:14px;line-height:1}
+  .tab.active{color:var(--primary);font-weight:800}
+  .tab.active::after{content:"";position:absolute;left:0;bottom:0;width:100%;height:2px;background:var(--primary)}
+  #sbClose{cursor:pointer;color:var(--foreground-2);display:inline-flex;padding:4px} #sbClose:hover{color:var(--primary)}
+  /* 액션 버튼 행 (줌 / 숨기기 / 하이라이트) */
+  #sbActions{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-bottom:1px solid var(--outline-2)}
+  .sbtn{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-md);font-weight:600;color:var(--foreground);
+        background:transparent;border:1px solid var(--outline-3);border-radius:7px;padding:5px 10px;cursor:pointer;transition:.12s}
+  .sbtn:hover{border-color:var(--primary);color:var(--primary)}
+  .sbtn.on{color:var(--primary);border-color:var(--primary)}
+  .sbtn svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  #selName{padding:10px 14px 4px;font-size:var(--fs-lg);color:var(--foreground);font-weight:700;word-break:break-all;line-height:1.4}
+  /* 속성 검색 */
+  #propSearchWrap{position:relative;display:none;align-items:center;margin:2px 14px 6px}
+  #propSearchWrap.show{display:flex}
+  #propSearchWrap .pscn{position:absolute;left:9px;width:13px;height:13px;stroke:var(--foreground-3);stroke-width:2;fill:none;stroke-linecap:round;pointer-events:none}
+  #propSearch{width:100%;padding:6px 26px 6px 27px;font-size:var(--fs-sm);font-family:inherit;color:var(--foreground);
+       background:var(--foundation-2);border:1px solid var(--outline-2);border-radius:8px;outline:none}
+  #propSearch:focus{border-color:var(--primary);background:var(--foundation)}
+  #propSearch::-webkit-search-cancel-button{display:none}
+  #propSearchClear{position:absolute;right:8px;color:var(--foreground-3);cursor:pointer;font-size:15px;line-height:1;display:none}
+  #propSearchClear:hover{color:var(--foreground)}
+  #propSearchWrap.has #propSearchClear{display:block}
+  /* 검색 시: 비일치 행/그룹 숨김 + 일치 부분 하이라이트 */
+  #props.filtering .prow{display:none}
+  #props.filtering .prow.hit{display:grid}
+  #props.filtering .pgroup.nohit{display:none}
+  #props .prow mark{background:transparent;color:var(--primary);font-weight:700;padding:0}
+  #propNoHit{display:none;padding:10px 2px;color:var(--foreground-2);font-size:11.5px;text-align:center}
+  #props.filtering #propNoHit.on{display:block}
+  #props{flex:1;overflow:auto;padding:4px 14px 10px}
+  .prow{display:grid;grid-template-columns:40% 60%;gap:10px;padding:6px 0;font-size:var(--fs-sm);align-items:start}
+  .pk{color:var(--foreground-2);word-break:break-all;line-height:1.4} .pv{word-break:break-all;line-height:1.4}
+  /* 속성 섹션 — 균일한 카드형(접힘/펼침 모두 동일 헤더바, 본문 키 정렬 일치) */
+  .pgroup{margin-bottom:6px}
+  .pghead{cursor:pointer;user-select:none;list-style:none;display:flex;align-items:center;gap:8px;
+          padding:8px 11px;font-size:11.5px;font-weight:700;color:var(--foreground-2);
+          background:var(--foundation-2);border:1px solid var(--outline-2);border-radius:8px;transition:color .12s,border-color .12s}
+  .pghead::-webkit-details-marker{display:none}
+  .pghead:hover{color:var(--foreground);border-color:var(--outline-3)}
+  .pgchev{width:0;height:0;flex:0 0 auto;border-left:5px solid var(--foreground-3);
+          border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;transition:transform .15s}
+  .pgroup[open] > .pghead{color:var(--foreground);border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent}
+  .pgroup[open] > .pghead .pgchev{transform:rotate(90deg);border-left-color:var(--primary)}
+  .pgname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pgn{flex:0 0 auto;font-weight:600;color:var(--foreground-2);background:var(--foundation-focus);border-radius:10px;padding:1px 8px;font-size:10px}
+  .pgbody{border:1px solid var(--outline-2);border-top:none;border-radius:0 0 8px 8px;padding:2px 11px 4px;background:var(--foundation)}
+  .pgbody .prow{border-bottom:1px solid var(--outline-2)}
+  .pgbody .prow:last-child{border-bottom:none}
+  /* 다중 선택 접이식 아코디언 (Speckle ViewerSelectionObject) */
+  .oacc{border:1px solid var(--outline-2);border-radius:8px;margin-bottom:6px;overflow:hidden;background:var(--foundation-2)}
+  .ohead{display:flex;align-items:center;gap:6px;padding:8px 10px;cursor:pointer;user-select:none;font-size:12px;font-weight:600}
+  .ohead:hover{background:var(--highlight)}
+  .ochev{color:var(--foreground-2);width:12px;flex:0 0 auto;text-align:center;transition:color .12s}
+  .oacc.open .ochev{color:var(--primary)}
+  .oname{color:var(--foreground);word-break:break-all;line-height:1.35}
+  .oacc.open .oname{color:var(--primary)}
+  .obody{display:none;padding:2px 12px 8px} .oacc.open .obody{display:block}
+  .ploading{padding:8px;color:var(--foreground-2);font-size:11.5px}
+  .omore{display:block;width:100%;background:transparent;border:1px solid var(--outline-3);color:var(--primary);
+         font-size:11.5px;font-weight:600;padding:7px;cursor:pointer;border-radius:8px;margin-top:2px;font-family:inherit}
+  .omore:hover{background:var(--highlight);border-color:var(--primary)}
+  #sbFoot{padding:9px 14px;border-top:1px solid var(--outline-2);color:var(--foreground-2);font-size:11px;user-select:none}
+
+
+  /* 상태 / HUD */
+  #status{position:absolute;bottom:calc(var(--gap)*1.6);right:calc(var(--gap) + var(--sb-w,0px));z-index:8;transition:right .15s ease;color:var(--foreground-2);font-size:var(--fs-sm);
+          max-width:min(46vw,520px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+          background:var(--foundation);border:1px solid var(--outline);border-radius:999px;padding:6px 12px;box-shadow:var(--shadow)}
+  #hud{position:absolute;bottom:calc(var(--gap)*1.6);left:calc(50% - var(--sb-w,0px)/2);transform:translateX(-50%);transition:left .15s ease;z-index:8;display:flex;align-items:center;gap:10px;color:var(--foreground-2);font-size:var(--fs-xs);
+       background:var(--foundation);border:1px solid var(--outline);border-radius:999px;padding:6px 12px;box-shadow:var(--shadow)}
+  :root.narrow-bar #hud{display:none}   /* 가용 폭이 좁으면(사이드바 열림 등) 렌더 통계는 숨김 */
+  #hud b{color:var(--foreground)}
+  #hud span{white-space:nowrap}
+  /* 필터 초기화: 숨김·격리·투시·와이어가 활성일 때만 HUD에 노출되는 버튼 */
+  #btnFilterReset{display:none;align-items:center;gap:5px;margin-left:2px;padding:3px 10px;border:1px solid var(--primary);
+       background:rgba(91,140,255,.14);color:var(--primary);border-radius:999px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+  #btnFilterReset:hover{background:var(--primary);color:var(--primary-ink)}
+  #btnFilterReset.show{display:inline-flex}
+
+  /* 러버밴드 박스 선택 사각형 */
+  #selbox{position:fixed;display:none;border:1px solid var(--primary);background:rgba(91,140,255,.14);pointer-events:none;z-index:30;border-radius:2px}
+
+  /* 측정 · 단면 패널 (Speckle measurements/Options) */
+  #measPanel,#secPanel{position:absolute;top:var(--gap);left:calc(var(--gap)*2 + var(--bar-w));z-index:11;
+             width:min(var(--sec-w), calc(100vw - var(--bar-w) - var(--gap)*3));max-height:calc(100dvh - var(--gap)*2);
+             display:flex;flex-direction:column;background:var(--foundation);border:1px solid var(--outline);border-radius:var(--radius);
+             box-shadow:var(--shadow);overflow:hidden;transition:transform .18s ease,opacity .18s ease}
+  #measPanel.hidden,#secPanel.hidden{transform:translateX(-16px);opacity:0;pointer-events:none}
+  .planlevels{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow-y:auto}
+  .planlevels .plvl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--outline-3);
+        background:var(--foundation-2);color:var(--foreground);border-radius:8px;font-size:12px;cursor:pointer;text-align:left}
+  .planlevels .plvl:hover{background:var(--foundation-focus)}
+  .planlevels .plvl.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary);font-weight:600}
+  .planlevels .plvl .pe{opacity:.7;font-size:11px}
+  .planlevels .plvl.on .pe{opacity:.85}
+  #measHead{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--outline-2);font-size:var(--fs-lg);font-weight:700}
+  #measHead .x{cursor:pointer;color:var(--foreground-2);display:inline-flex} #measHead .x:hover{color:var(--foreground)}
+  #measBody{overflow:auto;padding:10px 12px;font-size:var(--fs-md);display:flex;flex-direction:column;gap:12px}
+  .msec{display:flex;flex-direction:column;gap:6px}
+  .msec-row{flex-direction:row;gap:10px} .msec-row>div{flex:1;display:flex;flex-direction:column;gap:5px}
+  .mlabel{font-size:11px;font-weight:700;color:var(--foreground-2)}
+  .mradio{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--outline-2);border-radius:8px;cursor:pointer;transition:.12s}
+  .mradio:hover{background:var(--highlight)}
+  .mradio.on{border-color:var(--primary);background:rgba(91,140,255,.10)}
+  .mradio input{accent-color:var(--primary)} .mradio .rt{font-weight:600} .mradio .rd{display:block;font-size:10.5px;color:var(--foreground-2)}
+  #measBody select{background:var(--foundation-2);border:1px solid var(--outline-3);color:var(--foreground);border-radius:7px;padding:5px 7px;font-size:12px;width:100%}
+  .mcheck{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px} .mcheck input{accent-color:var(--primary)}
+  #measClear{background:transparent;border:1px solid var(--outline-3);color:#ff7a7a;border-radius:8px;padding:8px;font-size:12px;font-weight:600;cursor:pointer}
+  #measClear:hover{border-color:#ff7a7a;background:rgba(255,122,122,.08)}
+  .mhint{font-size:11px;color:var(--foreground-2);line-height:1.45;padding-top:2px;border-top:1px solid var(--outline-2)}
+
+  /* 3D 측정 라벨 (화면 투영 오버레이) */
+  #measLabels{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
+  .mlbl{position:absolute;top:0;left:0;white-space:nowrap;font-size:11.5px;font-weight:700;color:#eaf2ff;
+        background:rgba(20,28,40,.86);border:1px solid var(--primary);border-radius:6px;padding:2px 7px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .mlbl.axis{border-color:#ffa94d;color:#ffe6c9} .mlbl.area{border-color:#4de0a0;color:#d4ffe9}
+  /* 라이트: 측정 라벨을 밝은 칩 + 진한 컬러 텍스트로 */
+  :root[data-theme="light"] .mlbl{color:#12448f;background:rgba(255,255,255,.95);box-shadow:0 2px 10px -2px rgba(26,38,64,.22)}
+  :root[data-theme="light"] .mlbl.axis{color:#b45309} :root[data-theme="light"] .mlbl.area{color:#0f7a52}
+
+  /* ══ 반응형 ══════════════════════════════════════════════════════
+     고정 px 레이아웃(패널 300px·사이드바 400px·큐브 104px)이 좁은 화면을
+     넘치거나 서로 겹치는 문제를 화면 폭·높이에 따라 단계적으로 조정한다. */
+
+  /* 태블릿 — 패널이 화면을 넘지 않게, 상태바 겹침 방지 */
+  /* ── 반응형: 크기는 위 스케일 토큰이 이미 연속적으로 처리하므로
+     아래 쿼리는 "레이아웃 모드"가 바뀌는 경우만 다룬다. ── */
+
+  /* 모바일 — 좌측 패널은 남는 폭을 모두 차지, 사이드바는 하단 시트로 전환 */
+  @media (max-width:600px){
+    .ico[data-tip]:hover::after{display:none}            /* 터치엔 툴팁 무의미 */
+    #panel,#measPanel,#secPanel{right:var(--gap);width:auto}
+    /* 사이드바 → 하단 시트: 3D 화면을 좌우로 가리지 않는다 */
+    /* 높이는 세로 툴바(--ctrl-h, JS가 실측해 주입) 아래로 제한해 시트가 툴바를 덮지 않게 한다 */
+    #sidebar{top:auto;left:var(--gap);right:var(--gap);bottom:var(--gap);
+             width:auto;max-width:none;min-width:0;height:min(58dvh,540px);
+             max-height:calc(100dvh - var(--ctrl-h,0px) - var(--gap)*3)}
+    #sbResize{display:none}
+    #viewcube{right:var(--gap)}                          /* 하단 시트라 가로 오프셋 불필요 */
+    :root.panel-open #viewcube{display:none}             /* 패널이 열리면 큐브를 가리므로 숨김 */
+    #hud{display:none}                                   /* 렌더 통계는 좁은 화면에서 숨김 */
+    #status{left:var(--gap);right:var(--gap);max-width:none;text-align:center}
+    :root.sb-open #status{display:none}                  /* 하단 시트가 열리면 상태바 숨김 */
+  }
+
+  /* 가로 모드(낮은 높이) — 세로 툴바·패널이 화면을 넘치지 않게 */
+  @media (max-height:520px){
+    #ctrlbar{max-height:calc(100dvh - var(--gap)*2);overflow-y:auto;overflow-x:hidden}
+    #panel,#sidebar,#measPanel,#secPanel{max-height:calc(100dvh - var(--gap)*2)}
+    #sidebar{height:auto;top:var(--gap);bottom:var(--gap)}
+  }
+</style></head><body>
+<div id="cvwrap"></div>
+<!-- 모델 로딩 오버레이 (xeokit식 스피너 + 단계 표시) -->
+<div id="loading">
+  <div class="ldbox">
+    <div class="ldspin"></div>
+    <div class="ldtitle" id="ldTitle">모델 불러오는 중…</div>
+    <div class="ldsub" id="ldSub"></div>
+    <div class="ldbar"><div class="ldbarfill" id="ldBar"></div></div>
+  </div>
+</div>
+
+<!-- 좌측 세로 컨트롤 툴바 (Controls.vue) -->
+<div id="ctrlbar">
+  <button id="btnModels" class="ico" data-tip="모델"><svg viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></button>
+  <button id="btnExplorer" class="ico" data-tip="객체탐색"><svg viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></button>
+  <button id="btnMeasure" class="ico" data-tip="측정"><svg viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg></button>
+  <div class="csep"></div>
+  <div class="cgroup">
+    <button id="btnFit" class="ico" data-tip="전체보기"><svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
+    <button id="btnSection" class="ico" data-tip="단면"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg></button>
+    <button id="btnXray" class="ico" data-tip="투시(X-ray)"><svg viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="btnWire" class="ico" data-tip="와이어프레임"><svg viewBox="0 0 24 24"><path d="m21 16-9 5-9-5V8l9-5 9 5Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/><path d="M7.5 4.3v9.4"/><path d="M16.5 4.3v9.4"/></svg></button>
+    <button id="btnCull" class="ico" data-tip="컬링 On/Off (끄면 모든 지오메트리 표시 — 성능 비교용)"><svg viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></button>
+  </div>
+  <div class="csep"></div>
+  <button id="btnReset" class="ico" data-tip="전체 초기화 (필터+카메라+선택)"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+  <button id="btnTheme" class="ico" data-tip="라이트/다크 모드">
+    <svg class="ic-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    <svg class="ic-sun" viewBox="0 0 24 24" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></svg>
+  </button>
+</div>
+
+<!-- 좌측 슬라이드 패널 (모델 / 객체탐색) -->
+<div id="panel" class="hidden">
+  <div id="panelHead"><span id="panelTitle">모델</span><span class="x" id="panelClose"><svg viewBox="0 0 24 24" width="16" height="16" style="stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div id="panelBody">
+    <!-- 모델 정보 -->
+    <div id="panelModels" class="minfo">
+      <div class="mtitle">🟦 ThatOpen<b>+</b></div>
+      <div class="mrow"><span class="mk">모델명</span><span class="mv" id="mname">…</span></div>
+      <div class="mrow"><span class="mk">객체 수</span><span class="mv" id="nobj">…</span></div>
+      <div class="mrow"><span class="mk">파일 크기</span><span class="mv" id="size">…</span></div>
+      <div class="mrow"><span class="mk">렌더 삼각형</span><span class="mv" id="tris">—</span></div>
+      <div class="mrow"><span class="mk">로드 시간</span><span class="mv" id="load">—</span></div>
+    </div>
+    <!-- 객체 트리 -->
+    <div id="treeWrap" style="display:none">
+      <div id="treeSearchWrap">
+        <svg class="tsicon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="treeSearch" type="search" placeholder="객체 이름·타입 검색" autocomplete="off" spellcheck="false"/>
+        <span id="treeSearchClear" title="지우기">&times;</span>
+      </div>
+      <div id="treeSearchInfo"></div>
+      <div id="treeBar">
+        <button id="btnTreeExpand" class="tbtn"><svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>모두 펼치기</button>
+        <button id="btnTreeCollapse" class="tbtn"><svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>모두 접기</button>
+      </div>
+      <div id="tree"></div>
+      <div id="treeResults" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 측정 패널 (Speckle measurements/Options) -->
+<div id="measPanel" class="hidden">
+  <div id="measHead"><span>측정</span><span class="x" id="measClose"><svg viewBox="0 0 24 24" width="16" height="16" style="stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div id="measBody">
+    <div class="msec">
+      <div class="mlabel">측정 유형</div>
+      <label class="mradio on"><input type="radio" name="mtype" value="dist" checked><span><span class="rt">직선 거리</span><span class="rd">두 점 사이 직선 길이</span></span></label>
+      <label class="mradio"><input type="radio" name="mtype" value="perp"><span><span class="rt">직각 거리</span><span class="rd">두 점의 ΔX·ΔY·ΔZ 성분</span></span></label>
+      <label class="mradio"><input type="radio" name="mtype" value="area"><span><span class="rt">면적 (다각형)</span><span class="rd">여러 점 클릭 후 더블클릭으로 마감</span></span></label>
+      <label class="mradio"><input type="radio" name="mtype" value="coord"><span><span class="rt">좌표</span><span class="rd">한 점의 X·Y·Z 좌표</span></span></label>
+    </div>
+    <div class="msec msec-row">
+      <div><div class="mlabel">단위</div><select id="measUnit"><option value="m">m</option><option value="cm">cm</option><option value="mm">mm</option></select></div>
+      <div><div class="mlabel">정밀도</div><select id="measPrec"><option>0</option><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+    </div>
+    <label class="mcheck"><input type="checkbox" id="measSnap" checked><span>정점·모서리 스냅</span></label>
+    <button id="measClear">측정 전체 삭제</button>
+    <div id="measHint" class="mhint">첫 점을 클릭하세요</div>
+  </div>
+</div>
+<div id="measLabels"></div>
+
+<!-- 단면 자르기 패널 (회전형 / 평면도) -->
+<div id="secPanel" class="hidden">
+  <div id="measHead" style="border:none;border-bottom:1px solid var(--outline-2)"><span>단면 자르기</span><span class="x" id="secClose"><svg viewBox="0 0 24 24" width="16" height="16" style="stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div id="measBody">
+    <div class="msec">
+      <div class="mlabel">자르기 방식</div>
+      <label class="mradio"><input type="radio" name="sstyle" value="plane"><span><span class="rt">회전형</span><span class="rd">박스 단면 · 화살표로 이동, 링으로 회전, 면 드래그로 크기조절</span></span></label>
+      <label class="mradio"><input type="radio" name="sstyle" value="plan"><span><span class="rt">평면도</span><span class="rd">건물 층에서 수평 단면 → 위에서 내려다본 평면도</span></span></label>
+    </div>
+    <!-- 평면도: 층 선택 + 절단 높이 -->
+    <div id="planUI" class="msec" style="display:none">
+      <div class="mlabel">대상 모델 (멀티로드 시 나머지는 숨김)</div>
+      <select id="planModelSel" style="display:none;width:100%;margin-bottom:10px;padding:6px 8px;background:var(--surface-2,#1c232c);color:var(--foreground);border:1px solid var(--outline-3);border-radius:8px;font-size:12px;cursor:pointer"></select>
+      <div class="mlabel">층 선택 (CUT AT A LEVEL)</div>
+      <div id="planLevels" class="planlevels"></div>
+      <div class="mlabel" style="display:flex;justify-content:space-between;margin-top:10px"><span>절단 높이 (바닥 +)</span><span id="planCutVal" style="color:var(--primary)">1.2 m</span></div>
+      <input id="planCutSlider" type="range" min="0" max="5" step="0.1" value="1.2" style="width:100%;accent-color:var(--primary)"/>
+    </div>
+    <button id="secOff" style="display:none;background:transparent;border:1px solid var(--outline-3);color:var(--foreground);border-radius:8px;padding:7px;font-size:12px;cursor:pointer">단면 해제</button>
+    <div class="mhint">방식을 선택하면 단면이 활성화됩니다. 같은 방식을 다시 누르면 해제됩니다.</div>
+  </div>
+</div>
+
+<!-- 우측 선택 사이드바 (selection/Sidebar.vue) -->
+<aside id="sidebar">
+  <div id="sbResize"></div>
+  <div id="sbHead">
+    <div id="sbTabs"><span class="tab active">객체정보</span></div>
+    <span id="sbClose"><svg viewBox="0 0 24 24" width="16" height="16" style="stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+  </div>
+  <div id="sbActions">
+    <button id="btnZoomSel" class="sbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>줌</button>
+    <button id="btnHide" class="sbtn"><svg viewBox="0 0 24 24"><path d="M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49"/><path d="M14.08 14.16a3 3 0 0 1-4.24-4.24"/><path d="M17.48 17.5A10.75 10.75 0 0 1 2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"/><path d="m2 2 20 20"/></svg><span id="hideLbl">숨기기</span></button>
+    <button id="btnIso" class="sbtn"><svg viewBox="0 0 24 24"><path d="M10 20a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14z"/></svg><span id="isoLbl">하이라이트</span></button>
+  </div>
+  <div id="selName">속성</div>
+  <div id="propSearchWrap">
+    <svg class="pscn" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="propSearch" type="search" placeholder="속성 검색 (이름·값)" autocomplete="off" spellcheck="false"/>
+    <span id="propSearchClear" title="지우기">&times;</span>
+  </div>
+  <div id="props"></div>
+  <div id="sbFoot">Shift로 다중 선택</div>
+</aside>
+
+
+<div id="viewcube" title="면을 클릭해 시점 이동 (Top/Front/Left/Right/Back/Bottom)"></div>
+<div id="hud"><span>렌더 <b id="tris2">—</b></span><span>load <b id="load2">—</b></span><button id="btnFilterReset" title="숨김·격리·투시·와이어 해제"><svg viewBox="0 0 24 24" width="13" height="13" style="stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M13.4 8.4 21.7 4.7A1 1 0 0 0 21 3H8"/><path d="M2.3 4.4A1 1 0 0 1 3 3"/><path d="M10 20a1 1 0 0 0 .6.9l2 1A1 1 0 0 0 14 21v-5"/><path d="m2 2 20 20"/></svg><span>필터 초기화</span></button></div>
+<div id="status">로딩 중…</div>
+
+<script type="module" src="viewerBplus.js"></script>
+</body></html>

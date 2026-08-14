@@ -1,0 +1,12 @@
+import puppeteer from "puppeteer";
+const b=await puppeteer.launch({headless:"new",executablePath:"/usr/bin/google-chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+const p=await b.newPage(); await p.setViewport({width:1000,height:600});
+await p.goto("http://localhost:8090/viewerBplus.html?model=용담본댐",{waitUntil:"load",timeout:120000});
+await p.waitForFunction(()=>/READY/.test(document.getElementById("status").textContent),{timeout:200000}).catch(()=>{});
+await new Promise(r=>setTimeout(r,3000));
+const r=await p.evaluate(()=>{ const cv=document.querySelector('#cvwrap canvas');
+  cv.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,clientX:750,clientY:460,bubbles:true,cancelable:true}));
+  return window.__wz;
+});
+console.log(JSON.stringify(r,(k,v)=>typeof v==='number'?+v.toFixed(2):v));
+await b.close();

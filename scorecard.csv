@@ -1,0 +1,43 @@
+viewer,관점,지표,단위,콜드,웜,비고
+xeokit,서버,변환시간(IFC→XKT),s,,,
+xeokit,서버,산출물크기(XKT),MB,,,원본대비 압축률 기입
+xeokit,서버,변환중CPU/RAM peak,%/MB,,,
+xeokit,서버,서버구성난이도,1-5,,,낮을수록 쉬움
+xeokit,클라,TTFF,s,,,
+xeokit,클라,TTI,s,,,
+xeokit,클라,idle FPS,fps,,,
+xeokit,클라,orbit FPS,fps,,,
+xeokit,클라,JS heap peak,MB,,,
+xeokit,클라,GPU 메모리,MB,,,
+xeokit,클라,pick 지연,ms,,,
+xeokit,클라,섹션 FPS,fps,,,
+xeokit,클라,탭 크래시,Y/N,,,
+ThatOpen-A(클라파싱),서버,변환시간,s,,,해당없음(클라파싱)
+ThatOpen-A(클라파싱),클라,파싱시간,s,,,
+ThatOpen-A(클라파싱),클라,TTI,s,,,
+ThatOpen-A(클라파싱),클라,orbit FPS,fps,,,
+ThatOpen-A(클라파싱),클라,JS heap peak,MB,,,
+ThatOpen-A(클라파싱),클라,탭 크래시,Y/N,,,300MB 클라한계 핵심
+ThatOpen-B(Fragments),서버,변환시간(IFC→frag),s,,,
+ThatOpen-B(Fragments),서버,산출물크기(frag),MB,,,
+ThatOpen-B(Fragments),클라,TTFF,s,,,
+ThatOpen-B(Fragments),클라,TTI,s,,,
+ThatOpen-B(Fragments),클라,orbit FPS,fps,,,
+ThatOpen-B(Fragments),클라,JS heap peak,MB,,,
+ThatOpen-B(Fragments),클라,스트리밍 요청수,count,,,시야 이동 시
+Speckle,서버,업로드+처리시간,s,,,
+Speckle,서버,서버구성난이도,1-5,,,상시서버 필요
+Speckle,클라,TTFF,s,,,
+Speckle,클라,TTI,s,,,
+Speckle,클라,orbit FPS,fps,,,
+Speckle,클라,JS heap peak,MB,,,
+Speckle,클라,pick 지연,ms,,,
+Speckle,클라,탭 크래시,Y/N,,,
+iTwin.js,서버,동기화/iModel생성 시간,s,,,
+iTwin.js,서버,서버구성난이도,1-5,,,플랫폼 계정+커넥터
+iTwin.js,클라,TTFF,s,,,
+iTwin.js,클라,TTI,s,,,
+iTwin.js,클라,orbit FPS,fps,,,
+iTwin.js,클라,JS heap peak,MB,,,
+iTwin.js,클라,pick 지연,ms,,,
+iTwin.js,클라,탭 크래시,Y/N,,,
