@@ -475,7 +475,9 @@ const secObbPlanes=[new THREE.Plane(),new THREE.Plane(),new THREE.Plane(),new TH
 const secRay=new THREE.Raycaster();
 
 let fragments, model, box, center, sizeLen;
-const workerURL = await FRAGS.FragmentsModels.getWorker();
+// 워커 자체 호스팅: getWorker()의 unpkg CDN fetch를 쓰지 않는다(폐쇄망 실패·보안성 반려·외부 의존 방지).
+// node sync-worker.mjs로 라이브러리와 버전 일치하는 워커를 web/에 복사해 같은 오리진에서 서빙.
+const workerURL = new URL("./fragments-worker.mjs", import.meta.url).href;
 fragments = new FRAGS.FragmentsModels(workerURL);
 // IFC 원본 좌표 그대로 로드 — 첫 모델 기준 원점 재중심(autoCoordinate) 끔.
 try{ fragments.settings.autoCoordinate = false; }catch{}

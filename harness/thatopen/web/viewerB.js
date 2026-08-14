@@ -138047,7 +138047,7 @@ var stats = new import_stats.default();
 stats.showPanel(0);
 document.body.appendChild(stats.dom);
 var needsFragUpdate = true;
-var workerURL = await FragmentsModels.getWorker();
+var workerURL = new URL("./fragments-worker.mjs", import.meta.url).href;
 var fragments = new FragmentsModels(workerURL);
 async function main() {
   const tFetch0 = performance.now();

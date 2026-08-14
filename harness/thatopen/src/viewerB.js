@@ -28,7 +28,8 @@ addEventListener("resize", () => { camera.aspect = innerWidth/innerHeight; camer
 const stats = new Stats(); stats.showPanel(0); document.body.appendChild(stats.dom);
 
 let needsFragUpdate = true;
-const workerURL = await FRAGS.FragmentsModels.getWorker();
+// 워커 자체 호스팅(폐쇄망·보안성 대응) — unpkg CDN fetch 대신 로컬 서빙. node sync-worker.mjs로 동기화.
+const workerURL = new URL("./fragments-worker.mjs", import.meta.url).href;
 const fragments = new FRAGS.FragmentsModels(workerURL);
 
 async function main() {

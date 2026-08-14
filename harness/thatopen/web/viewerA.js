@@ -145395,7 +145395,7 @@ addEventListener("resize", () => {
 var stats = new import_stats.default();
 stats.showPanel(0);
 document.body.appendChild(stats.dom);
-var fragments = new FragmentsModels(await FragmentsModels.getWorker());
+var fragments = new FragmentsModels(new URL("./fragments-worker.mjs", import.meta.url).href);
 async function main() {
   const tDl0 = performance.now();
   const ifcBytes = new Uint8Array(await (await fetch(ifcUrl)).arrayBuffer());

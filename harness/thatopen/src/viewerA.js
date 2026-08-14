@@ -22,7 +22,8 @@ let needsUpdate=true; controls.addEventListener("change",()=>needsUpdate=true);
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 const stats=new Stats(); stats.showPanel(0); document.body.appendChild(stats.dom);
 
-const fragments = new FRAGS.FragmentsModels(await FRAGS.FragmentsModels.getWorker());
+// 워커 자체 호스팅(폐쇄망·보안성 대응) — unpkg CDN fetch 대신 로컬 서빙. node sync-worker.mjs로 동기화.
+const fragments = new FRAGS.FragmentsModels(new URL("./fragments-worker.mjs", import.meta.url).href);
 
 async function main(){
   const tDl0=performance.now();

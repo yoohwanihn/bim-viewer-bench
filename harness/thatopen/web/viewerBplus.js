@@ -140623,7 +140623,7 @@ var model;
 var box;
 var center;
 var sizeLen;
-var workerURL = await FragmentsModels.getWorker();
+var workerURL = new URL("./fragments-worker.mjs", import.meta.url).href;
 fragments = new FragmentsModels(workerURL);
 try {
   fragments.settings.autoCoordinate = false;
